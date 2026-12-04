@@ -39,8 +39,8 @@ export function enforceRateLimit(req: Request, action: string, maxRequests = 30,
 }
 
 async function sharedLimit(key: string, max: number, windowSeconds: number) {
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const url = process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN || process.env.KV_REST_API_TOKEN;
   if (!url || !token) {
     if (process.env.NODE_ENV === 'production') {
       throw new HttpError(503, 'Rate limiting is not configured. Please try again later.');

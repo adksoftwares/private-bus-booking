@@ -1,5 +1,8 @@
 "use client";
 
+import Header from '@/components/shared/Header';
+import Footer from '@/components/shared/Footer';
+
 import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useRouter, Link } from '@/i18n/routing';
@@ -22,7 +25,7 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-export default function PassengerBookingsPage() {
+function PassengerBookingsInner() {
   const { user, loading: authLoading, authFetch } = useAuth();
   const router = useRouter();
   const t = useTranslations('myBookings');
@@ -575,6 +578,18 @@ export default function PassengerBookingsPage() {
           })}
         </div>
       )}
+    </div>
+  );
+}
+
+export default function PassengerBookingsPage() {
+  return (
+    <div className="min-h-screen flex flex-col bg-[#f7f8fa]">
+      <Header />
+      <main className="flex-1 w-full">
+        <PassengerBookingsInner />
+      </main>
+      <Footer />
     </div>
   );
 }

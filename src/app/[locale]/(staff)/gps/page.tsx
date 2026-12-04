@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import AuthGuardCard from '@/components/shared/AuthGuardCard';
-import { BusFront, MapPin, Play, Square, Pause, Radio, ShieldCheck, Compass, AlertTriangle } from 'lucide-react';
+import Header from '@/components/shared/Header';
+import Footer from '@/components/shared/Footer';
+import { BusFront, MapPin, Play, Square, Pause, Radio, ShieldCheck } from 'lucide-react';
 
 type T = {
   id: string;
@@ -36,7 +38,7 @@ export default function DriverGpsPage() {
 
   useEffect(() => {
     if (user && role === 'Conductor') {
-      load().catch((e: Error) => setMessage(e.message));
+      Promise.resolve().then(() => load().catch((e: Error) => setMessage(e.message)));
     }
   }, [user, role, load]);
 
@@ -147,7 +149,9 @@ export default function DriverGpsPage() {
   const status = trip?.tracking?.status || 'scheduled';
 
   return (
-    <main className="mx-auto max-w-2xl space-y-6 p-4 sm:p-8">
+    <div className="min-h-screen flex flex-col bg-[#f7f8fa]">
+      <Header />
+      <main className="flex-1 mx-auto max-w-2xl w-full space-y-6 p-4 sm:p-8">
       <header>
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-50 border border-orange-200 text-orange-700 text-xs font-black uppercase tracking-wider mb-2">
           <Radio className="w-3.5 h-3.5 text-orange-600 animate-pulse" />
@@ -267,6 +271,8 @@ export default function DriverGpsPage() {
         <ShieldCheck className="mr-1.5 inline h-4 w-4 text-amber-600" />
         Keep this browser tab open during the trip. Modern mobile operating systems may pause background location updates when the screen locks. For uninterrupted background telemetry, use the companion Android GPS tracker service.
       </div>
-    </main>
+      </main>
+      <Footer />
+    </div>
   );
 }

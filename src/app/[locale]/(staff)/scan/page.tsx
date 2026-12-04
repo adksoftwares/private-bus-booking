@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
-import { Link } from '@/i18n/routing';
+import Header from '@/components/shared/Header';
+import Footer from '@/components/shared/Footer';
 import AuthGuardCard from '@/components/shared/AuthGuardCard';
 import { Booking } from '@/types/booking';
 import { Trip } from '@/types/trip';
@@ -16,9 +17,8 @@ import {
   Phone, 
   Clock, 
   X, 
-  Search, 
-  CheckCheck, 
-  Home
+  Search,
+  CheckCheck
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
@@ -134,10 +134,11 @@ export default function ScannerPage() {
   }
 
   return (
-    <div className="max-w-2xl mx-auto my-8 sm:my-12 px-4 sm:px-6">
-      
-      {/* Shift Overview Bar */}
-      <div className="bg-slate-900 text-white rounded-3xl shadow-xl border border-slate-800 overflow-hidden mb-6">
+    <div className="min-h-screen flex flex-col bg-[#f7f8fa]">
+      <Header />
+      <main className="flex-1 max-w-2xl w-full mx-auto my-8 sm:my-10 px-4 sm:px-6">
+        {/* Shift Overview Bar */}
+        <div className="bg-[#0f1b2d] text-white rounded-3xl shadow-xl border border-slate-800 overflow-hidden mb-6">
         <div className="p-6 sm:p-8">
           <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-4 border-b border-slate-800">
             <div className="inline-flex items-center gap-2 bg-orange-500/20 text-orange-400 border border-orange-500/30 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider">
@@ -378,6 +379,8 @@ export default function ScannerPage() {
           </div>
         )}
       </div>
+      </main>
+      <Footer />
     </div>
   );
 }

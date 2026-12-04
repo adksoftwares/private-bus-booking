@@ -6,6 +6,10 @@
     "myBookings": "මගේ වෙන්කිරීම්",
     "findTicket": "ප්‍රවේශපත්‍රය සොයන්න",
     "manageFleet": "බස් රථ කළමනාකරණය",
+    "operatorStudio": "හිමිකරු පුවරුව",
+    "liveFleet": "සජීවී සිතියම",
+    "tripGps": "ගමන් GPS",
+    "adminDashboard": "පරිපාලක පුවරුව",
     "addNewBus": "නව බස් රථයක් එක් කරන්න",
     "conductorTerminal": "කොන්දොස්තර පර්යන්තය",
     "accountSettings": "ගිණුම් සැකසුම්",
@@ -22,7 +26,16 @@
     "featTicketsTitle": "ක්ෂණික QR විද්‍යුත් ප්‍රවේශපත්‍ර",
     "featTicketsDesc": "කොන්දොස්තරට පරීක්ෂා කළ හැකි ඩිජිටල් ප්‍රවේශපත්‍රය කෙලින්ම ඔබේ දුරකථනයට ලබාගන්න.",
     "featPaymentsTitle": "ආරක්ෂිත දේශීය ගෙවීම්",
-    "featPaymentsDesc": "PayHere හරහා Visa, Mastercard, Genie සහ ශ්‍රී ලංකා බැංකු කාඩ්පත් මඟින් සුරක්ෂිතව මුදල් ගෙවන්න."
+    "featPaymentsDesc": "PayHere හරහා Visa, Mastercard, Genie සහ ශ්‍රී ලංකා බැංකු කාඩ්පත් මඟින් සුරක්ෂිතව මුදල් ගෙවන්න.",
+    "upcomingDepartures": "ඉදිරි සජීවී බස් ගමන්",
+    "upcomingDesc": "ක්ෂණික ආසන වෙන්කිරීම සඳහා විවෘත කර ඇති තහවුරු කළ ශ්‍රී ලංකා බස් සේවා.",
+    "liveCorridors": "සක්‍රීය බස් මාර්ග",
+    "liveCorridorsDesc": "සජීවී ආසන ගණන සමඟ දැනට ක්‍රියාත්මක වන සැබෑ බස් මාර්ග.",
+    "seatsLeft": "ආසන ඉතිරියි",
+    "partnerTitle": "ශ්‍රී ලංකාවේ පුද්ගලික බස් සේවාවක් පවත්වාගෙන යනවාද?",
+    "partnerDesc": "ආසන වෙන්කිරීම්, QR මගී ලැයිස්තු, කොන්දොස්තර පැවරුම් සහ සජීවී GPS එකම තැනකින් කළමනාකරණය කරන්න.",
+    "partnerBtn": "බස් හිමිකරුවෙකු ලෙස ලියාපදිංචි වන්න",
+    "noUpcomingNotice": "දැනට ඉදිරි ගමන් කාලසටහන් ප්‍රකාශයට පත් කර නොමැත. වෙනත් දිනයක් පරීක්ෂා කරන්න."
   },
   "search": {
     "from": "පිටත්වන නගරය",
@@ -60,7 +73,10 @@
     "selectBusSeats": "ආසන තෝරා වෙන්කරන්න",
     "bookNow": "වෙන්කරවා ගන්න",
     "dailyExpress": "දෛනික සීඝ්‍රගාමී සේවා",
-    "exploreBuses": "බස් පරීක්ෂා කරන්න"
+    "exploreBuses": "බස් පරීක්ෂා කරන්න",
+    "nextAvailableTitle": "මෙම මාර්ගයේ ඊළඟට ඇති දින",
+    "nextAvailableDesc": "තෝරාගත් දිනයේ බස් රථ නොමැත — පහත ඉදිරි දිනයක් තෝරන්න:",
+    "busesCount": "බස්"
   },
   "booking": {
     "selectSeats": "ඔබේ ආසන තෝරන්න",

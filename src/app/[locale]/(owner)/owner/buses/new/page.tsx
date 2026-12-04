@@ -2,6 +2,7 @@
 
 import { useState, useRef } from 'react';
 import { useAuth } from '@/hooks/useAuth';
+import OwnerShell from '@/components/owner/OwnerShell';
 import { useRouter, Link } from '@/i18n/routing';
 import { useTranslations } from 'next-intl';
 import { 
@@ -271,15 +272,17 @@ export default function NewBusPage() {
 
   if (authLoading) {
     return (
-      <div className="max-w-5xl mx-auto px-4 py-16 min-h-[60vh] flex flex-col items-center justify-center">
-        <div className="w-10 h-10 border-4 border-orange-500 border-t-transparent rounded-full animate-spin mb-3"></div>
-        <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Loading bus registration...</p>
-      </div>
+      <OwnerShell title={t('addNewBus')}>
+        <div className="min-h-[45vh] flex flex-col items-center justify-center">
+          <div className="w-10 h-10 border-4 border-[#cf6030] border-t-transparent rounded-full animate-spin mb-3"></div>
+          <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Loading bus registration...</p>
+        </div>
+      </OwnerShell>
     );
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <OwnerShell>
       {/* Top Back Navigation */}
       <div className="mb-6">
         <Link 
@@ -813,6 +816,6 @@ export default function NewBusPage() {
         </div>
 
       </div>
-    </div>
+    </OwnerShell>
   );
 }

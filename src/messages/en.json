@@ -6,6 +6,10 @@
     "myBookings": "My Bookings",
     "findTicket": "Find My Ticket",
     "manageFleet": "Manage Fleet",
+    "operatorStudio": "Operator Studio",
+    "liveFleet": "Live Fleet",
+    "tripGps": "Trip GPS",
+    "adminDashboard": "Platform Admin",
     "addNewBus": "Add New Bus",
     "conductorTerminal": "Conductor Terminal",
     "accountSettings": "Account Settings",
@@ -22,7 +26,16 @@
     "featTicketsTitle": "Instant QR E-Tickets",
     "featTicketsDesc": "Receive digital boarding passes immediately on your phone with verified conductor scanning.",
     "featPaymentsTitle": "Secure Local Payments",
-    "featPaymentsDesc": "Pay effortlessly via Visa, Mastercard, Genie, and Sri Lankan banking options through PayHere."
+    "featPaymentsDesc": "Pay effortlessly via Visa, Mastercard, Genie, and Sri Lankan banking options through PayHere.",
+    "upcomingDepartures": "Live Upcoming Departures",
+    "upcomingDesc": "Verified coaches open for instant online seat reservation across Sri Lanka.",
+    "liveCorridors": "Active Bus Corridors",
+    "liveCorridorsDesc": "Real scheduled routes currently operating with live seat availability.",
+    "seatsLeft": "seats left",
+    "partnerTitle": "Operate a Private Bus Fleet in Sri Lanka?",
+    "partnerDesc": "Digitize seat reservations, QR boarding manifests, conductor crew assignments, and live GPS tracking from one operator studio.",
+    "partnerBtn": "Register as Bus Operator",
+    "noUpcomingNotice": "No upcoming schedules published right now. Search a future date or register as an operator to publish trips."
   },
   "search": {
     "from": "Origin City",
@@ -60,7 +73,10 @@
     "selectBusSeats": "Select Seats & Book",
     "bookNow": "Book Now",
     "dailyExpress": "Daily Express Services",
-    "exploreBuses": "Explore Buses"
+    "exploreBuses": "Explore Buses",
+    "nextAvailableTitle": "Next Available Dates on This Route",
+    "nextAvailableDesc": "No coaches scheduled on your selected date — jump to an upcoming departure:",
+    "busesCount": "buses"
   },
   "booking": {
     "selectSeats": "Select Your Seats",

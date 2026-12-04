@@ -5,6 +5,9 @@ import { useAuth } from '@/hooks/useAuth';
 import { Link, useRouter } from '@/i18n/routing';
 import { useTranslations } from 'next-intl';
 import { Bus } from '@/types/bus';
+import OwnerShell from '@/components/owner/OwnerShell';
+import Header from '@/components/shared/Header';
+import Footer from '@/components/shared/Footer';
 import { 
   Bus as BusIcon, 
   Plus, 
@@ -19,8 +22,23 @@ import {
   Calendar,
   Wrench,
   Armchair,
-  Star
+  Banknote,
+  Users,
+  Ticket
 } from 'lucide-react';
+
+interface OwnerOverviewStats {
+  totalBuses: number;
+  activeBuses: number;
+  totalTrips: number;
+  scheduledTrips: number;
+  departedTrips: number;
+  totalStaff: number;
+  confirmedBookings: number;
+  boardedPassengers: number;
+  grossTicketRevenue: number;
+  ownerNetRevenue: number;
+}
 
 export default function FleetPage() {
   const { user, isOwner, isAdmin, refreshRole, authFetch, loading: authLoading } = useAuth();
@@ -28,6 +46,7 @@ export default function FleetPage() {
   const t = useTranslations('fleet');
 
   const [buses, setBuses] = useState<Bus[]>([]);
+  const [overview, setOverview] = useState<OwnerOverviewStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [becomingOwner, setBecomingOwner] = useState(false);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -37,15 +56,20 @@ export default function FleetPage() {
 
     let isMounted = true;
 
-    authFetch('/api/buses')
-      .then(res => res.json())
-      .then((data) => {
+    Promise.all([
+      authFetch('/api/buses').then((res) => res.json()),
+      authFetch('/api/owner/overview').then((res) => (res.ok ? res.json() : null)).catch(() => null)
+    ])
+      .then(([busData, overviewData]) => {
         if (!isMounted) return;
-        setBuses(data.buses || []);
+        setBuses(busData?.buses || []);
+        if (overviewData?.summary) {
+          setOverview(overviewData.summary);
+        }
         setLoading(false);
       })
       .catch((err) => {
-        console.error("Error loading bus fleet:", err);
+        console.error('Error loading bus fleet:', err);
         if (isMounted) setLoading(false);
       });
 
@@ -160,7 +184,9 @@ export default function FleetPage() {
   // If user is a passenger, show the Operator Onboarding Card
   if (!isOwner && !isAdmin) {
     return (
-      <div className="max-w-4xl mx-auto px-4 py-12">
+      <div className="min-h-screen flex flex-col bg-[#f7f8fa]">
+        <Header />
+        <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-12">
         {notice && (
           <div className={`p-4 rounded-xl text-sm font-semibold mb-6 flex items-center gap-3 ${notice.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200'}`}>
             {notice.type === 'success' ? <CheckCircle2 className="w-5 h-5 shrink-0" /> : <AlertCircle className="w-5 h-5 shrink-0" />}
@@ -311,6 +337,8 @@ export default function FleetPage() {
             </div>
           </div>
         )}
+        </main>
+        <Footer />
       </div>
     );
   }
@@ -320,7 +348,28 @@ export default function FleetPage() {
   const totalCapacity = buses.reduce((acc, b) => acc + (b.totalSeats || 0), 0);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <OwnerShell
+      title={t('title')}
+      subtitle={t('subtitle')}
+      actions={
+        <>
+          <Link
+            href="/owner/trips"
+            className="inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold px-4 py-2.5 rounded-xl transition cursor-pointer text-xs sm:text-sm shadow-2xs"
+          >
+            <Calendar className="w-4 h-4 text-[#cf6030]" />
+            <span>Scheduled Trips & Fares</span>
+          </Link>
+          <Link
+            href="/owner/buses/new"
+            className="inline-flex items-center justify-center gap-2 bg-[#cf6030] hover:bg-[#ad4825] active:scale-95 text-white font-bold px-5 py-2.5 rounded-xl transition shadow-md cursor-pointer text-xs sm:text-sm"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t('addNewBus')}</span>
+          </Link>
+        </>
+      }
+    >
       {notice && (
         <div className={`p-4 rounded-xl text-sm font-semibold mb-6 flex items-center gap-3 ${notice.type === 'success' ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' : 'bg-red-50 text-red-800 border border-red-200'}`}>
           {notice.type === 'success' ? <CheckCircle2 className="w-5 h-5 shrink-0" /> : <AlertCircle className="w-5 h-5 shrink-0" />}
@@ -328,35 +377,56 @@ export default function FleetPage() {
         </div>
       )}
 
-      {/* Header Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200 mb-8">
-        <div>
-          <div className="flex items-center gap-3">
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-800 tracking-tight">{t('title')}</h1>
-            <span className="bg-orange-100 text-orange-700 text-xs font-bold px-2.5 py-1 rounded-full">
-              {buses.length} {buses.length === 1 ? 'Bus' : 'Buses'}
+      {/* Operator Revenue & Operations KPI Ribbon */}
+      {overview && (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+          <div className="bg-[#0f1b2d] text-white p-5 rounded-2xl shadow-sm">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between mb-1">
+              <span>Net Earnings</span>
+              <Banknote className="w-4 h-4 text-[#cf6030]" />
+            </span>
+            <div className="text-2xl font-black tabular-nums">
+              Rs. {overview.ownerNetRevenue.toLocaleString('en-LK')}
+            </div>
+            <span className="text-[11px] text-slate-400">
+              Gross: Rs. {overview.grossTicketRevenue.toLocaleString('en-LK')}
             </span>
           </div>
-          <p className="text-slate-500 text-xs sm:text-sm mt-1">{t('subtitle')}</p>
-        </div>
 
-        <div className="flex items-center gap-3">
-          <Link
-            href="/owner/trips"
-            className="inline-flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold px-4 py-3 rounded-xl transition cursor-pointer text-xs sm:text-sm shadow-2xs"
-          >
-            <Calendar className="w-4 h-4 text-orange-600" />
-            <span>Scheduled Trips & Fares</span>
-          </Link>
-          <Link
-            href="/owner/buses/new"
-            className="inline-flex items-center justify-center gap-2 bg-orange-600 hover:bg-orange-700 active:scale-95 text-white font-bold px-5 py-3 rounded-xl transition shadow-md hover:shadow-lg cursor-pointer text-xs sm:text-sm"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{t('addNewBus')}</span>
-          </Link>
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between mb-1">
+              <span>Confirmed Tickets</span>
+              <Ticket className="w-4 h-4 text-[#cf6030]" />
+            </span>
+            <div className="text-2xl font-black text-[#0f1b2d] tabular-nums">{overview.confirmedBookings}</div>
+            <span className="text-[11px] text-emerald-700 font-bold">
+              {overview.boardedPassengers} seats boarded
+            </span>
+          </div>
+
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between mb-1">
+              <span>Active Trips</span>
+              <Calendar className="w-4 h-4 text-sky-600" />
+            </span>
+            <div className="text-2xl font-black text-[#0f1b2d] tabular-nums">{overview.scheduledTrips}</div>
+            <span className="text-[11px] text-slate-500">
+              {overview.totalTrips} total scheduled
+            </span>
+          </div>
+
+          <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between mb-1">
+              <span>Assigned Crew</span>
+              <Users className="w-4 h-4 text-emerald-600" />
+            </span>
+            <div className="text-2xl font-black text-[#0f1b2d] tabular-nums">{overview.totalStaff}</div>
+            <Link href="/owner/contacts" className="text-[11px] font-bold text-[#cf6030] hover:underline">
+              Manage Drivers & Conductors &rarr;
+            </Link>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Fleet Stats Ribbon */}
       {buses.length > 0 && (
@@ -441,14 +511,9 @@ export default function FleetPage() {
                   {bus.name}
                 </h3>
                 <div className="flex items-center gap-2 mb-4">
-                  <span className="text-xs font-bold text-orange-600">
+                  <span className="text-xs font-bold text-[#cf6030]">
                     {bus.type}
                   </span>
-                  <span className="text-slate-300">&bull;</span>
-                  <div className="flex items-center gap-1 text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200/70">
-                    <Star className="w-3 h-3 fill-amber-400 text-amber-500" />
-                    <span>4.8</span>
-                  </div>
                 </div>
 
                 {/* Specifications */}
@@ -514,6 +579,6 @@ export default function FleetPage() {
           ))}
         </div>
       )}
-    </div>
+    </OwnerShell>
   );
 }

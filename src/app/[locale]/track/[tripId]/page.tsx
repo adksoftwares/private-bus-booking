@@ -19,7 +19,7 @@ export default function CustomerTrackingPage() {
   useEffect(() => {
     if (!user) return;
     let alive = true;
-    load().catch(e => { if (alive) setError((e as Error).message); });
+    Promise.resolve().then(() => load()).catch(e => { if (alive) setError((e as Error).message); });
     const timer = window.setInterval(() => { if (alive) load().catch(e => setError((e as Error).message)); }, 7000);
     return () => { alive = false; window.clearInterval(timer); };
   }, [user, load]);

@@ -3,8 +3,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import { useRouter } from '@/i18n/routing';
+import OwnerShell from '@/components/owner/OwnerShell';
 import AuthGuardCard from '@/components/shared/AuthGuardCard';
-import { RefreshCw, BusFront, MapPin, Clock, Navigation, Radio, Activity, ShieldCheck } from 'lucide-react';
+import { RefreshCw, BusFront, MapPin, Clock, Navigation, Radio, ShieldCheck } from 'lucide-react';
 
 type T = {
   id: string;
@@ -39,7 +40,7 @@ export default function OwnerTrackingPage() {
 
   useEffect(() => {
     if (user && (isOwner || isAdmin)) {
-      load().catch((e: Error) => setError(e.message));
+      Promise.resolve().then(() => load().catch((e: Error) => setError(e.message)));
     }
   }, [user, isOwner, isAdmin, load]);
 
@@ -74,7 +75,8 @@ export default function OwnerTrackingPage() {
   const live = trips.filter(t => t.tracking.status === 'live');
 
   return (
-    <main className="mx-auto max-w-7xl space-y-6 p-4 sm:p-8">
+    <OwnerShell>
+    <div className="space-y-6">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-orange-50 border border-orange-200 text-orange-700 text-xs font-black uppercase tracking-wider mb-2">
@@ -216,6 +218,7 @@ export default function OwnerTrackingPage() {
         <ShieldCheck className="w-4 h-4 text-slate-400 inline mr-1.5" />
         Fleet status refreshes automatically every 10 seconds. Driver & conductor devices must initiate tracking from their mobile dashboard for their assigned trip.
       </footer>
-    </main>
+    </div>
+    </OwnerShell>
   );
 }

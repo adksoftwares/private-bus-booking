@@ -2,6 +2,8 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import { useAuth } from '@/hooks/useAuth';
+import OwnerShell from '@/components/owner/OwnerShell';
+import { getColomboDateString } from '@/lib/date-utils';
 import { useRouter, Link } from '@/i18n/routing';
 import { useTranslations } from 'next-intl';
 import { Bus } from '@/types/bus';
@@ -73,12 +75,8 @@ export default function NewTripPage() {
   const [newStopCity, setNewStopCity] = useState('');
   const [newStopName, setNewStopName] = useState('');
 
-  // Default travel date: tomorrow
-  const tomorrow = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 1);
-    return d.toISOString().split('T')[0];
-  }, []);
+  // Default travel date: tomorrow (Asia/Colombo)
+  const tomorrow = useMemo(() => getColomboDateString(1), []);
   const [departureDate, setDepartureDate] = useState(tomorrow);
 
   // Recurring Routine State
@@ -86,11 +84,7 @@ export default function NewTripPage() {
   const [recurringPattern, setRecurringPattern] = useState<'daily' | 'weekdays' | 'weekends' | 'custom'>('daily');
   const [activeDays, setActiveDays] = useState<number[]>([1, 2, 3, 4, 5, 6, 0]);
   const [startDate, setStartDate] = useState(tomorrow);
-  const defaultEndDate = useMemo(() => {
-    const d = new Date();
-    d.setDate(d.getDate() + 14); // 2 weeks default
-    return d.toISOString().split('T')[0];
-  }, []);
+  const defaultEndDate = useMemo(() => getColomboDateString(14), []);
   const [endDate, setEndDate] = useState(defaultEndDate);
   const [showAllDates, setShowAllDates] = useState(false);
 
@@ -272,15 +266,17 @@ export default function NewTripPage() {
 
   if (authLoading) {
     return (
-      <div className="max-w-5xl mx-auto px-4 py-16 min-h-[60vh] flex flex-col items-center justify-center">
-        <div className="w-10 h-10 border-4 border-orange-500 border-t-transparent rounded-full animate-spin mb-3"></div>
-        <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Loading trip schedule planner...</p>
-      </div>
+      <OwnerShell title={t('scheduleNewTrip')}>
+        <div className="min-h-[45vh] flex flex-col items-center justify-center">
+          <div className="w-10 h-10 border-4 border-[#cf6030] border-t-transparent rounded-full animate-spin mb-3"></div>
+          <p className="text-xs font-bold text-slate-500 uppercase tracking-wider">Loading trip schedule planner...</p>
+        </div>
+      </OwnerShell>
     );
   }
 
   return (
-    <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <OwnerShell>
       {/* Top Back Link */}
       <div className="mb-6">
         <Link 
@@ -495,7 +491,7 @@ export default function NewTripPage() {
                     <input
                       type="date"
                       required
-                      min={new Date().toISOString().split('T')[0]}
+                      min={getColomboDateString(0)}
                       value={departureDate}
                       onChange={(e) => setDepartureDate(e.target.value)}
                       className="w-full sm:w-64 px-3.5 py-2.5 rounded-xl border border-slate-300 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-orange-500 transition bg-white"
@@ -589,7 +585,7 @@ export default function NewTripPage() {
                           <input
                             type="date"
                             required
-                            min={new Date().toISOString().split('T')[0]}
+                            min={getColomboDateString(0)}
                             value={startDate}
                             onChange={(e) => setStartDate(e.target.value)}
                             className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-bold focus:outline-none focus:ring-1 focus:ring-orange-500"
@@ -873,6 +869,6 @@ export default function NewTripPage() {
           </div>
         </div>
       </div>
-    </div>
+    </OwnerShell>
   );
 }

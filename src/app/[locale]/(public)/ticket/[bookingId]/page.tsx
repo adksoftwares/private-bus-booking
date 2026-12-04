@@ -1,5 +1,8 @@
 "use client";
 
+import Header from '@/components/shared/Header';
+import Footer from '@/components/shared/Footer';
+
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
@@ -28,7 +31,7 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
-export default function TicketPage() {
+function TicketPageInner() {
   const { bookingId } = useParams();
   const searchParams = useSearchParams();
   const tokenFromUrl = searchParams.get('token');
@@ -673,6 +676,18 @@ export default function TicketPage() {
           <span>{t('goHome')}</span>
         </button>
       </div>
+    </div>
+  );
+}
+
+export default function TicketPage() {
+  return (
+    <div className="min-h-screen flex flex-col bg-[#f7f8fa]">
+      <Header />
+      <main className="flex-1 w-full">
+        <TicketPageInner />
+      </main>
+      <Footer />
     </div>
   );
 }

@@ -144,6 +144,47 @@ export const submitBusRatingSchema = z.object({
   accessToken: z.string().optional()
 });
 
+export const createStaffSchema = z.object({
+  name: z.string().trim().min(2, 'Staff name must be at least 2 characters').max(100),
+  email: z.string().trim().email('Valid email address is required'),
+  phone: z
+    .string()
+    .trim()
+    .refine(
+      val => sriLankanPhoneRegex.test(val.replace(/[\s-]/g, '')),
+      'Please enter a valid Sri Lankan mobile number (e.g. 0771234567)'
+    ),
+  role: z.enum(['Conductor', 'Driver']).default('Conductor'),
+  password: z.string().min(8, 'Password must be at least 8 characters').max(72).optional().or(z.literal('')),
+  ownerId: z.string().uuid().optional()
+});
+
+export const updateStaffSchema = z.object({
+  id: z.string().uuid('Valid staff ID is required'),
+  name: z.string().trim().min(2, 'Staff name must be at least 2 characters').max(100).optional(),
+  phone: z
+    .string()
+    .trim()
+    .refine(
+      val => sriLankanPhoneRegex.test(val.replace(/[\s-]/g, '')),
+      'Please enter a valid Sri Lankan mobile number'
+    )
+    .optional(),
+  role: z.enum(['Conductor', 'Driver']).optional(),
+  status: z.enum(['active', 'inactive']).optional()
+});
+
+export const assignTripStaffSchema = z.object({
+  staffId: z.string().uuid('Valid staff member ID is required'),
+  assignedRole: z.enum(['Conductor', 'Driver']).default('Conductor')
+});
+
+export const adminActionSchema = z.object({
+  action: z.enum(['update_owner_status', 'complete_refund']),
+  targetId: z.string().trim().min(1, 'Target ID is required'),
+  status: z.enum(['pending', 'active', 'suspended']).optional()
+});
+
 export function formatZodError(error: z.ZodError): string {
   if (error && error.issues && error.issues.length > 0) {
     return error.issues[0].message;

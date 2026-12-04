@@ -5,6 +5,8 @@ import { useSearchParams } from 'next/navigation';
 import { useRouter, Link } from '@/i18n/routing';
 import { Trip } from '@/types/trip';
 import Header from '@/components/shared/Header';
+import Footer from '@/components/shared/Footer';
+import NoTripsSuggestions from '@/components/search/NoTripsSuggestions';
 import { 
   Bus as BusIcon, 
   Calendar, 
@@ -21,8 +23,7 @@ import {
   Star,
   ArrowUpDown,
   AlertCircle,
-  RefreshCw,
-  Search
+  RefreshCw
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { matchLocation } from '@/data/sriLankaBusStands';
@@ -385,47 +386,17 @@ function SearchResults() {
           </div>
         </div>
       ) : (!from || !to || !date) ? (
-        /* Missing search parameters */
-        <div className="bg-white p-10 sm:p-14 rounded-3xl border border-slate-200 text-center max-w-xl mx-auto my-8 shadow-xs">
-          <div className="w-14 h-14 bg-orange-50 text-orange-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-            <Search className="w-7 h-7 stroke-[2]" />
-          </div>
-          <h2 className="text-xl font-black text-slate-900 mb-2">Find Your Bus Journey</h2>
-          <p className="text-xs sm:text-sm text-slate-500 mb-6 leading-relaxed">
-            Please enter your departure city, destination, and travel date to see available intercity express buses.
-          </p>
-          <Link 
-            href="/"
-            className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-orange-600 hover:bg-orange-700 active:scale-[0.98] text-white text-xs font-bold rounded-xl transition shadow-xs cursor-pointer"
-          >
-            <span>Search Buses on Homepage &rarr;</span>
-          </Link>
-        </div>
+        /* Browse all live upcoming buses when query params are partial/empty */
+        <NoTripsSuggestions from={from || ''} to={to || ''} date={date || ''} mode="browse" />
       ) : processedTrips.length === 0 ? (
-        /* Empty State with Helpful Next Steps */
-        <div className="bg-white p-10 sm:p-14 rounded-3xl border border-slate-200 text-center max-w-xl mx-auto my-8 shadow-xs">
-          <div className="w-14 h-14 bg-orange-50 text-orange-600 rounded-2xl flex items-center justify-center mx-auto mb-4">
-            <BusIcon className="w-7 h-7 stroke-[2]" />
-          </div>
-          <h2 className="text-xl font-black text-slate-900 mb-2">No Scheduled Buses Found</h2>
-          <p className="text-xs sm:text-sm text-slate-500 mb-6 leading-relaxed">
-            There are currently no private buses scheduled between <strong className="capitalize text-slate-700">{from}</strong> and <strong className="capitalize text-slate-700">{to}</strong> on {date}.
-          </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-            <button
-              onClick={() => handleDateShift(1)}
-              className="w-full sm:w-auto px-5 py-2.5 bg-orange-600 hover:bg-orange-700 active:scale-[0.98] text-white text-xs font-bold rounded-xl transition shadow-xs cursor-pointer"
-            >
-              Check Next Day &rarr;
-            </button>
-            <Link 
-              href="/"
-              className="w-full sm:w-auto px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition cursor-pointer"
-            >
-              Change Route Search
-            </Link>
-          </div>
-        </div>
+        /* Empty State with Automatic Next Available Dates on This Route */
+        <NoTripsSuggestions
+          from={from || ''}
+          to={to || ''}
+          date={date || ''}
+          mode="empty"
+          onNextDay={() => handleDateShift(1)}
+        />
       ) : (
         /* Bus Cards List */
         <div className="space-y-4">
@@ -469,14 +440,20 @@ function SearchResults() {
                       {busLayout === '2x3' ? '2x3 Normal' : busLayout === '2+1' ? '2+1 VIP Sleeper' : '2x2 Luxury'}
                     </span>
 
-                    {/* Explicit BUS-SPECIFIC RATING */}
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-50 text-amber-800 border border-amber-200 ml-auto md:ml-0" title="Verified Bus Coach Rating">
-                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
-                      <span>{busRatingInfo ? busRatingInfo.rating.toFixed(1) : '4.8'}</span>
-                      <span className="text-[10px] font-semibold text-amber-600">
-                        ({busRatingInfo ? busRatingInfo.count : '18'} bus reviews)
+                    {/* Explicit BUS-SPECIFIC RATING (real reviews only, no fake numbers) */}
+                    {busRatingInfo ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-50 text-amber-800 border border-amber-200 ml-auto md:ml-0" title="Verified Bus Coach Rating">
+                        <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-500" />
+                        <span>{busRatingInfo.rating.toFixed(1)}</span>
+                        <span className="text-[10px] font-semibold text-amber-600">
+                          ({busRatingInfo.count} reviews)
+                        </span>
                       </span>
-                    </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 ml-auto md:ml-0">
+                        Verified Operator
+                      </span>
+                    )}
                   </div>
 
                   {/* Journey Timeline */}
@@ -565,8 +542,8 @@ function SearchResults() {
                     </span>
                     <div className="flex items-baseline gap-1 md:justify-end">
                       <span className="text-xs font-bold text-slate-400">Rs.</span>
-                      <span className="text-2xl sm:text-3xl font-black text-orange-600 tracking-tight">
-                        {individualFare.toFixed(2)}
+                      <span className="text-2xl sm:text-3xl font-black text-[#cf6030] tracking-tight tabular-nums">
+                        {individualFare.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                       </span>
                     </div>
                     <span className="text-[11px] font-bold text-slate-400 block">
@@ -581,7 +558,7 @@ function SearchResults() {
                       }
                       router.push(`/book/${trip.id}`);
                     }}
-                    className="w-full sm:w-auto bg-orange-600 hover:bg-orange-700 active:scale-[0.99] text-white px-4 sm:px-6 py-3.5 rounded-xl sm:rounded-2xl shadow-sm hover:shadow-md font-bold text-sm transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2"
+                    className="w-full sm:w-auto bg-[#0f1b2d] hover:bg-[#cf6030] active:scale-[0.99] text-white px-4 sm:px-6 py-3.5 rounded-xl sm:rounded-2xl shadow-sm hover:shadow-md font-bold text-sm transition-colors cursor-pointer flex items-center justify-center gap-2 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#cf6030] focus-visible:ring-offset-2"
                   >
                     <span>Select Seats & Book</span>
                     <ArrowRight className="w-4 h-4 stroke-[2.5]" />
@@ -611,6 +588,7 @@ export default function SearchPage() {
           <SearchResults />
         </Suspense>
       </main>
+      <Footer />
     </div>
   );
 }

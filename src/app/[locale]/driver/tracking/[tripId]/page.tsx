@@ -73,12 +73,12 @@ export default function DriverTrackingPage() {
       setMessage(action === 'stop' ? 'Trip tracking completed.' : 'Tracking status: ' + json.status);
     } catch (error) { setMessage((error as Error).message); }
     finally { setBusy(false); }
-  }, [authFetch, refresh, startWatch]);
+  }, [authFetch, refresh, startWatch, tripId]);
 
   useEffect(() => {
     if (!user) return;
     let alive = true;
-    refresh().then(initial => {
+    Promise.resolve().then(() => refresh()).then(initial => {
       if (!alive) return;
       if (initial.session?.status === 'live') startWatch();
     }).catch(error => setMessage((error as Error).message));
@@ -91,7 +91,8 @@ export default function DriverTrackingPage() {
   // Auto-start when the scheduled departure time is reached, provided this driver screen is open.
   useEffect(() => {
     if (!user || !data?.trip || data.session?.status !== 'scheduled') return;
-    const departure = new Date(data.trip.departureDate + 'T' + data.trip.departureTime);
+    const depTime = data.trip.departureTime.length === 5 ? `${data.trip.departureTime}:00` : data.trip.departureTime;
+    const departure = new Date(`${data.trip.departureDate}T${depTime}+05:30`);
     const timer = window.setInterval(() => {
       if (Date.now() >= departure.getTime()) control('start');
     }, 15000);

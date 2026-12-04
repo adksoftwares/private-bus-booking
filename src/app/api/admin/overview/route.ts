@@ -1,0 +1,196 @@
+import { NextResponse } from 'next/server';
+import { getSupabaseAdminClient } from '@/lib/supabase/admin';
+import { logAudit, requireAdmin } from '@/lib/auth-server';
+import { enforceSharedRateLimit } from '@/lib/rate-limiter';
+import { adminActionSchema, formatZodError } from '@/lib/validation/schemas';
+import { BookingFares } from '@/types/booking';
+
+export async function GET(req: Request) {
+  try {
+    await requireAdmin(req);
+    const admin = getSupabaseAdminClient();
+
+    const [
+      { data: owners, error: ownersErr },
+      { data: buses },
+      { data: trips },
+      { data: bookings },
+      { data: refunds, error: refundsErr }
+    ] = await Promise.all([
+      admin.from('owners').select('*').order('registered_at', { ascending: false }),
+      admin.from('buses').select('id, owner_id, status'),
+      admin.from('trips').select('id, owner_id, status'),
+      admin
+        .from('bookings')
+        .select('id, booking_reference, owner_id, passenger_name, total_amount, fares, status, created_at')
+        .order('created_at', { ascending: false })
+        .limit(1000),
+      admin
+        .from('refunds')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(200)
+    ]);
+
+    if (ownersErr) throw ownersErr;
+    if (refundsErr) throw refundsErr;
+
+    const busCountByOwner = new Map<string, number>();
+    for (const b of buses || []) {
+      busCountByOwner.set(b.owner_id, (busCountByOwner.get(b.owner_id) || 0) + 1);
+    }
+
+    const tripCountByOwner = new Map<string, number>();
+    for (const t of trips || []) {
+      tripCountByOwner.set(t.owner_id, (tripCountByOwner.get(t.owner_id) || 0) + 1);
+    }
+
+    let totalGmv = 0;
+    let totalCommission = 0;
+    let totalServiceFees = 0;
+    let ownerNetTotal = 0;
+    let confirmedBookingsCount = 0;
+    const revenueByOwner = new Map<string, number>();
+
+    for (const bk of bookings || []) {
+      if (bk.status === 'confirmed' || bk.status === 'boarded') {
+        confirmedBookingsCount += 1;
+        const amount = Number(bk.total_amount || 0);
+        const fares = (bk.fares || {}) as unknown as BookingFares;
+        const serviceFee = Number(fares.serviceFee || 0);
+        const commission = Number(fares.platformCommission || 0);
+        const net = Number(fares.ownerNetAmount ?? Math.max(0, amount - serviceFee - commission));
+
+        totalGmv += amount;
+        totalServiceFees += serviceFee;
+        totalCommission += commission;
+        ownerNetTotal += net;
+        revenueByOwner.set(bk.owner_id, (revenueByOwner.get(bk.owner_id) || 0) + net);
+      }
+    }
+
+    const formattedOwners = (owners || []).map((o) => ({
+      id: o.id,
+      name: o.name,
+      email: o.email || '',
+      phone: o.phone || '',
+      nic: o.nic || '',
+      address: o.address || '',
+      status: o.status,
+      registeredAt: o.registered_at,
+      busCount: busCountByOwner.get(o.id) || 0,
+      tripCount: tripCountByOwner.get(o.id) || 0,
+      netRevenue: revenueByOwner.get(o.id) || 0
+    }));
+
+    const bookingRefMap = new Map<string, { ref: string; passengerName: string }>();
+    for (const bk of bookings || []) {
+      bookingRefMap.set(bk.id, { ref: bk.booking_reference, passengerName: bk.passenger_name });
+    }
+
+    let pendingRefundsCount = 0;
+    let pendingRefundsAmount = 0;
+
+    const formattedRefunds = (refunds || []).map((r) => {
+      const isPending = r.status === 'pending_payout' || r.status === 'pending';
+      if (isPending) {
+        pendingRefundsCount += 1;
+        pendingRefundsAmount += Number(r.refund_amount || 0);
+      }
+      const meta = bookingRefMap.get(r.booking_id);
+      const raw = r as { reason?: string | null; notes?: string | null };
+      return {
+        id: r.id,
+        bookingId: r.booking_id,
+        bookingReference: meta?.ref || r.booking_id,
+        passengerName: meta?.passengerName || 'Passenger',
+        originalAmount: Number(r.original_amount || 0),
+        refundAmount: Number(r.refund_amount || 0),
+        refundPercentage: r.refund_percentage,
+        status: r.status,
+        reason: raw.reason || raw.notes || '',
+        createdAt: r.created_at
+      };
+    });
+
+    return NextResponse.json(
+      {
+        summary: {
+          totalGmv,
+          totalPlatformRevenue: totalServiceFees + totalCommission,
+          totalServiceFees,
+          totalCommission,
+          ownerNetTotal,
+          confirmedBookingsCount,
+          totalOwners: formattedOwners.length,
+          pendingOwnersCount: formattedOwners.filter((o) => o.status === 'pending').length,
+          activeBusesCount: (buses || []).filter((b) => b.status === 'active').length,
+          scheduledTripsCount: (trips || []).filter((t) => t.status === 'scheduled').length,
+          pendingRefundsCount,
+          pendingRefundsAmount
+        },
+        owners: formattedOwners,
+        refunds: formattedRefunds
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
+  } catch (err: unknown) {
+    const errorObj = err as { statusCode?: number; message?: string };
+    return NextResponse.json(
+      { error: errorObj.message || 'Failed to load platform admin overview' },
+      { status: errorObj.statusCode || 500 }
+    );
+  }
+}
+
+export async function PATCH(req: Request) {
+  try {
+    await enforceSharedRateLimit(req, 'admin_overview_action', 30, 60);
+    const authUser = await requireAdmin(req);
+
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
+
+    const parsed = adminActionSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: formatZodError(parsed.error) }, { status: 400 });
+    }
+
+    const { action, targetId, status } = parsed.data;
+    const admin = getSupabaseAdminClient();
+
+    if (action === 'update_owner_status') {
+      if (!status) {
+        return NextResponse.json({ error: 'Status is required to update operator' }, { status: 400 });
+      }
+      const { error } = await admin.from('owners').update({ status }).eq('id', targetId);
+      if (error) throw error;
+
+      await logAudit('ADMIN_OWNER_STATUS_UPDATED', 'owner', targetId, { status }, authUser.uid, authUser.role);
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === 'complete_refund') {
+      const { error } = await admin
+        .from('refunds')
+        .update({ status: 'completed' })
+        .eq('id', targetId);
+      if (error) throw error;
+
+      await logAudit('ADMIN_REFUND_COMPLETED', 'refund', targetId, {}, authUser.uid, authUser.role);
+      return NextResponse.json({ success: true });
+    }
+
+    return NextResponse.json({ error: 'Unsupported admin action' }, { status: 400 });
+  } catch (err: unknown) {
+    const errorObj = err as { statusCode?: number; message?: string };
+    return NextResponse.json(
+      { error: errorObj.message || 'Admin operation failed' },
+      { status: errorObj.statusCode || 500 }
+    );
+  }
+}

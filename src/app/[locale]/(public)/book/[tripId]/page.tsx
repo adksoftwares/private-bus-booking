@@ -5,6 +5,7 @@ import { useParams } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { useRouter, Link } from '@/i18n/routing';
 import Header from '@/components/shared/Header';
+import Footer from '@/components/shared/Footer';
 import SeatMap from '@/components/shared/SeatMap';
 import { Trip } from '@/types/trip';
 import { 
@@ -60,8 +61,12 @@ export default function BookingPage() {
       if (stored) {
         const parsed = JSON.parse(stored);
         if (parsed && isMounted) {
-          setTrip(parsed);
-          setLoading(false);
+          Promise.resolve().then(() => {
+            if (isMounted) {
+              setTrip(parsed);
+              setLoading(false);
+            }
+          });
         }
       }
     } catch {}
@@ -72,7 +77,9 @@ export default function BookingPage() {
       if (pendingSeatsStr) {
         const parsed = JSON.parse(pendingSeatsStr);
         if (parsed.tripId === tripId && Array.isArray(parsed.selectedSeats) && isMounted) {
-          setSelectedSeats(parsed.selectedSeats);
+          Promise.resolve().then(() => {
+            if (isMounted) setSelectedSeats(parsed.selectedSeats);
+          });
           sessionStorage.removeItem('pendingSeatSelection');
         }
       }
@@ -308,8 +315,8 @@ export default function BookingPage() {
             )}
           </div>
 
-          {/* Right: Checkout Sidebar */}
-          <div className="w-full lg:w-96 flex flex-col gap-6">
+          {/* Right: Sticky Checkout Sidebar */}
+          <div className="w-full lg:w-96 lg:sticky lg:top-24 flex flex-col gap-6">
             
             {/* Trip Fare Summary Card */}
             <div aria-label="Fare summary" className="bg-white p-4 sm:p-6 border border-slate-200 rounded-2xl sm:rounded-3xl shadow-sm">
@@ -478,7 +485,7 @@ export default function BookingPage() {
                   type="button"
                   onClick={handleProceedToPayment}
                   disabled={selectedSeats.length === 0 || submitting}
-                  className="w-full min-h-12 bg-orange-600 hover:bg-orange-700 active:scale-[0.99] text-white font-bold py-3.5 px-4 rounded-xl sm:rounded-2xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm hover:shadow-md flex items-center justify-center gap-2 cursor-pointer text-sm mt-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-500 focus-visible:ring-offset-2"
+                  className="w-full min-h-12 bg-[#cf6030] hover:bg-[#ad4825] active:scale-[0.99] text-white font-bold py-3.5 px-4 rounded-xl sm:rounded-2xl transition-colors disabled:opacity-50 disabled:cursor-not-allowed shadow-sm hover:shadow-md flex items-center justify-center gap-2 cursor-pointer text-sm mt-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#cf6030] focus-visible:ring-offset-2"
                 >
                   <CreditCard className="w-4 h-4" />
                   <span>
@@ -495,6 +502,7 @@ export default function BookingPage() {
         </div>
 
       </main>
+      <Footer />
     </div>
   );
 }

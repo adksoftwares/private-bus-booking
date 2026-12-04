@@ -5,6 +5,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { useRouter } from '@/i18n/routing';
 import { useSearchParams } from 'next/navigation';
 import Header from '@/components/shared/Header';
+import Footer from '@/components/shared/Footer';
 import { Booking } from '@/types/booking';
 import { 
   ShieldCheck, 
@@ -310,7 +311,7 @@ export default function PaymentPage() {
         <div aria-label="Reservation and payment summary" className="bg-white rounded-2xl sm:rounded-3xl border border-slate-200 shadow-sm overflow-hidden mb-5 sm:mb-6">
           
           {/* Order Header Banner */}
-          <div className="bg-slate-900 text-white p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+          <div className="bg-[#0f1b2d] text-white p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
             <div>
               <span className="text-[10px] font-black uppercase tracking-wider text-orange-400 block mb-1">
                 Intercity Transit Pass
@@ -451,7 +452,7 @@ export default function PaymentPage() {
             <button
               onClick={handlePayment}
               disabled={loading}
-              className="w-full sm:w-auto bg-orange-600 hover:bg-orange-700 active:scale-95 text-white font-black px-8 py-4 rounded-2xl transition shadow-md hover:shadow-lg flex items-center justify-center gap-2.5 text-sm cursor-pointer disabled:opacity-50"
+              className="w-full sm:w-auto bg-[#cf6030] hover:bg-[#ad4825] active:scale-95 text-white font-black px-8 py-4 rounded-2xl transition shadow-md hover:shadow-lg flex items-center justify-center gap-2.5 text-sm cursor-pointer disabled:opacity-50"
             >
               <CreditCard className="w-4 h-4 stroke-[2.5]" />
               <span>{loading ? 'Connecting to PayHere...' : 'Pay Securely via PayHere'}</span>
@@ -461,6 +462,7 @@ export default function PaymentPage() {
         </div>
 
       </main>
+      <Footer />
     </div>
   );
 }

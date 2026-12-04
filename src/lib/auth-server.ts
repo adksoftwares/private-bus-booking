@@ -50,6 +50,17 @@ function setCachedAuthUser(token: string, user: AuthenticatedUser, ttlSeconds = 
 }
 
 /**
+ * Invalidates all cached auth entries for a specific user (e.g. after role upgrade or profile change).
+ */
+export function invalidateAuthUserCache(uid: string): void {
+  for (const [token, entry] of authUserCache.entries()) {
+    if (entry.user.uid === uid) {
+      authUserCache.delete(token);
+    }
+  }
+}
+
+/**
  * Extracts and verifies the Supabase Auth access token from the Authorization header or cookies.
  * Derives user identity strictly on the server (anti-spoofing).
  */

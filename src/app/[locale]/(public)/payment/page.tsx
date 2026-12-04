@@ -43,15 +43,25 @@ export default function PaymentPage() {
         let orderId = urlOrderId;
         let accessToken = searchParams.get('token') || '';
         const savedDraft = typeof window !== 'undefined' ? sessionStorage.getItem('bookingDraft') : null;
-        let draftObj: any = null;
+        let draftObj: {
+          orderId?: string;
+          bookingReference?: string;
+          accessToken?: string;
+          bookingType?: string;
+          tripId?: string;
+          passengerDetails?: { name?: string; phone?: string; email?: string };
+          selectedSeats?: string[];
+          totalAmount?: number;
+          tripSnapshot?: Booking['tripSnapshot'];
+        } | null = null;
 
         if (savedDraft) {
           try {
             draftObj = JSON.parse(savedDraft);
-            if (!orderId && draftObj.orderId) {
+            if (!orderId && draftObj?.orderId) {
               orderId = draftObj.orderId;
             }
-            if (!accessToken && draftObj.accessToken) {
+            if (!accessToken && draftObj?.accessToken) {
               accessToken = draftObj.accessToken;
             }
           } catch (e) {

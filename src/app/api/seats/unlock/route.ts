@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { getAuthenticatedUser } from '@/lib/auth-server';
+import { getAuthenticatedUser, HttpError } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { invalidateTripSeatsCache } from '@/app/api/seats/status/route';
 
@@ -8,7 +8,12 @@ export async function POST(req: Request) {
   try {
     await enforceSharedRateLimit(req, 'seat-unlock', 60, 60);
 
-    const body = await req.json();
+    let body: { tripId?: string; seatId?: string; guestSessionId?: string };
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
     const { tripId, seatId, guestSessionId } = body;
 
     if (!tripId || !seatId) {
@@ -45,8 +50,11 @@ export async function POST(req: Request) {
     return NextResponse.json({ success: true, releasedSeat: seatId });
 
   } catch (error: unknown) {
+    if (error instanceof HttpError) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     console.error("Seat unlock error:", error);
-    const err = error as Error;
-    return NextResponse.json({ error: err.message || 'Failed to unlock seat' }, { status: 500 });
+    const err = error as { statusCode?: number; message?: string };
+    return NextResponse.json({ error: err.message || 'Failed to unlock seat' }, { status: err.statusCode || 500 });
   }
 }

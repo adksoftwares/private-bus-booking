@@ -40,10 +40,19 @@ export async function POST(req: Request) {
     }
 
     const cClean = cleanId.replace(/^C-/i, '');
+    const safeFilterId = cleanId.replace(/[^a-zA-Z0-9_-]/g, '');
+    if (!safeFilterId) {
+      return NextResponse.json({
+        valid: false,
+        reason: 'NOT_FOUND',
+        message: 'Invalid Ticket — No booking record found for this reference.'
+      }, { status: 404 });
+    }
+
     const supabase = getSupabaseAdminClient();
 
     // 4. Resolve Booking by ID, Reference, or 6-digit C-Code
-    let queryFilter = `id.eq.${cleanId},booking_reference.eq.${cleanId}`;
+    let queryFilter = `id.eq.${safeFilterId},booking_reference.eq.${safeFilterId}`;
     if (/^\d{6}$/.test(cClean)) {
       queryFilter += `,c_code.eq.${cClean}`;
     }

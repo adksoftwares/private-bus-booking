@@ -3,6 +3,7 @@ import { getAuthenticatedUser, HttpError } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { cancelBookingSchema } from '@/lib/validation/schemas';
 import { cancelBooking } from '@/lib/services/booking-service';
+import { invalidateTripSeatsCache } from '@/app/api/seats/status/route';
 
 export async function POST(req: Request) {
   try {
@@ -19,6 +20,8 @@ export async function POST(req: Request) {
     // Enforces cryptographic accessToken OR verified authenticated user ownership
     // Rejects phone-only cancellation to prevent unauthorized ticket cancellations
     const result = await cancelBooking(bookingId, user, accessToken);
+
+    invalidateTripSeatsCache();
 
     return NextResponse.json(result);
 

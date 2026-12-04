@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { requireAuth } from '@/lib/auth-server';
+import { requireAuth, invalidateAuthUserCache } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { ownerRegisterSchema, formatZodError } from '@/lib/validation/schemas';
 import { Json } from '@/types/database';
@@ -61,6 +61,9 @@ export async function POST(req: Request) {
         role: newRole,
         updated_at: new Date().toISOString()
       }, { onConflict: 'id' });
+
+    // Invalidate server-side auth role cache so subsequent Owner API calls succeed immediately
+    invalidateAuthUserCache(user.uid);
 
     // 5. Audit Log
     try {

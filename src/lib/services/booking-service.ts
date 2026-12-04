@@ -335,11 +335,15 @@ export async function linkGuestBookingToAccount(
 
   const supabase = getSupabaseAdminClient();
   const cleanRef = reference.trim();
+  const safeFilterRef = cleanRef.replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!safeFilterRef) {
+    throw new HttpError(404, `Booking #${cleanRef} was not found.`);
+  }
 
   const { data: booking, error: findError } = await supabase
     .from('bookings')
     .select('*')
-    .or(`id.eq.${cleanRef},booking_reference.eq.${cleanRef}`)
+    .or(`id.eq.${safeFilterRef},booking_reference.eq.${safeFilterRef}`)
     .maybeSingle();
 
   if (findError || !booking) {

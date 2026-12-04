@@ -57,13 +57,17 @@ export default function TicketPage() {
     const localToken = typeof window !== 'undefined' 
       ? (tokenFromUrl || localStorage.getItem(`ticket_token_${bookingId}`) || '')
       : '';
+    const verifiedPhone = typeof window !== 'undefined'
+      ? (sessionStorage.getItem(`verified_ticket_phone_${bookingId}`) || '')
+      : '';
 
     authFetch('/api/bookings/lookup', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         reference: bookingId as string,
-        accessToken: localToken,
+        accessToken: localToken || undefined,
+        phone: verifiedPhone || undefined,
         userId: user?.uid
       })
     })

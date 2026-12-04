@@ -1,10 +1,24 @@
 import { NextResponse } from 'next/server';
 import { confirmBookingPayment } from '@/lib/services/booking-service';
+import { invalidateTripSeatsCache } from '@/app/api/seats/status/route';
 
 export async function POST(req: Request) {
   try {
-    // PayHere sends form-urlencoded data via server-to-server IPN
-    const formData = await req.formData();
+    // PayHere sends form-urlencoded or multipart/form-data via server-to-server IPN
+    const contentType = (req.headers.get('content-type') || '').toLowerCase();
+    if (
+      !contentType.includes('application/x-www-form-urlencoded') &&
+      !contentType.includes('multipart/form-data')
+    ) {
+      return new NextResponse('Invalid Content-Type. Expected form-urlencoded or multipart/form-data.', { status: 400 });
+    }
+
+    let formData: FormData;
+    try {
+      formData = await req.formData();
+    } catch {
+      return new NextResponse('Malformed form payload.', { status: 400 });
+    }
 
     const merchant_id = formData.get('merchant_id')?.toString() || '';
     const order_id = formData.get('order_id')?.toString() || '';
@@ -23,6 +37,10 @@ export async function POST(req: Request) {
       statusCode: status_code,
       md5sig: md5sig
     });
+
+    if (result.success) {
+      invalidateTripSeatsCache();
+    }
 
     console.log(`[PayHere IPN] Order ${order_id} processed with status: ${result.status}`);
     return new NextResponse(`Payment processed: ${result.status}`, { status: 200 });

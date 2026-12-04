@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedRequestClient } from '@/lib/supabase/authenticated-client';
-import { requireAuth } from '@/lib/auth-server';
+import { requireAuth, invalidateAuthUserCache } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { updateProfileSchema, formatZodError } from '@/lib/validation/schemas';
 import { Json } from '@/types/database';
@@ -65,6 +65,8 @@ export async function PATCH(req: Request) {
       console.error("Profile update error:", updateError);
       return NextResponse.json({ error: 'Failed to update profile.' }, { status: 500 });
     }
+
+    invalidateAuthUserCache(user.uid);
 
     // 3. Audit Log
     try {

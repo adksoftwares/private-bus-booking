@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server';
-import crypto from 'crypto';
 import { atomicLockSeats } from '@/lib/services/booking-service';
-import { getAuthenticatedUser } from '@/lib/auth-server';
+import { getAuthenticatedUser, HttpError } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { invalidateTripSeatsCache } from '@/app/api/seats/status/route';
 
@@ -9,14 +8,19 @@ export async function POST(req: Request) {
   try {
     await enforceSharedRateLimit(req, 'seat-lock', 60, 60);
 
-    const body = await req.json();
+    let body: { tripId?: string; seatId?: string; seatIds?: string[]; guestSessionId?: string };
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
     const { tripId, seatId, seatIds, guestSessionId } = body;
 
     if (!tripId || (!seatId && (!seatIds || seatIds.length === 0))) {
       return NextResponse.json({ error: 'tripId and seatId(s) are required' }, { status: 400 });
     }
 
-    const seatsToLock: string[] = seatIds || [seatId];
+    const seatsToLock: string[] = seatIds || [seatId as string];
     let effectiveUserId = guestSessionId || 'anonymous_guest';
     const authHeader = req.headers.get('authorization') || req.headers.get('Authorization');
     if (authHeader && authHeader.startsWith('Bearer ')) {
@@ -43,8 +47,11 @@ export async function POST(req: Request) {
     });
 
   } catch (error: unknown) {
+    if (error instanceof HttpError) {
+      return NextResponse.json({ error: error.message }, { status: error.statusCode });
+    }
     console.error("Seat lock error:", error);
-    const err = error as Error;
-    return NextResponse.json({ error: err.message || 'Failed to lock seat' }, { status: 500 });
+    const err = error as { statusCode?: number; message?: string };
+    return NextResponse.json({ error: err.message || 'Failed to lock seat' }, { status: err.statusCode || 500 });
   }
 }

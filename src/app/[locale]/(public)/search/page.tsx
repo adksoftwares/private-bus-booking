@@ -56,13 +56,10 @@ function SearchResults() {
 
   useEffect(() => {
     if (!from || !to || !date) {
-      setLoading(false);
       return;
     }
 
     let isCancelled = false;
-    setLoading(true);
-    setFetchError(null);
 
     // Fetch bus ratings lookup table in parallel
     fetch('/api/ratings')
@@ -137,12 +134,13 @@ function SearchResults() {
     };
   }, [from, to, date, retryTrigger]);
 
-  // Quick Date Navigation
+  // Quick Date Navigation (UTC midday avoids timezone off-by-one shifts)
   const handleDateShift = (days: number) => {
     if (!date) return;
-    const current = new Date(date);
-    current.setDate(current.getDate() + days);
-    const newDateStr = `${current.getFullYear()}-${String(current.getMonth() + 1).padStart(2, '0')}-${String(current.getDate()).padStart(2, '0')}`;
+    const current = new Date(`${date}T12:00:00Z`);
+    if (Number.isNaN(current.getTime())) return;
+    current.setUTCDate(current.getUTCDate() + days);
+    const newDateStr = `${current.getUTCFullYear()}-${String(current.getUTCMonth() + 1).padStart(2, '0')}-${String(current.getUTCDate()).padStart(2, '0')}`;
     router.push(`/search?from=${encodeURIComponent(from || '')}&to=${encodeURIComponent(to || '')}&date=${newDateStr}`);
   };
 

@@ -104,6 +104,15 @@ export default function SeatMap({
   const { user, authFetch } = useAuth();
   const [seatStatuses, setSeatStatuses] = useState<Record<string, SeatLock>>({});
   const [selectedSeats, setSelectedSeats] = useState<string[]>(() => initialSelectedSeats || []);
+  const [prevInitialSeats, setPrevInitialSeats] = useState(initialSelectedSeats);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  if (initialSelectedSeats !== prevInitialSeats) {
+    setPrevInitialSeats(initialSelectedSeats);
+    if (initialSelectedSeats) {
+      setSelectedSeats(initialSelectedSeats);
+    }
+  }
   
   // Track user's intended state per seat so rapid clicks never get out of sync with network
   const targetSeatIntentRef = useRef<Map<string, boolean>>(new Map());
@@ -128,13 +137,6 @@ export default function SeatMap({
     onSeatSelectRef.current = onSeatSelect;
   }, [onSeatSelect]);
 
-  // Synchronize when initialSelectedSeats prop changes externally
-  useEffect(() => {
-    if (initialSelectedSeats) {
-      setSelectedSeats(initialSelectedSeats);
-    }
-  }, [initialSelectedSeats]);
-
   const fetchSeatStatuses = useCallback(async () => {
     if (!tripId) return;
     try {
@@ -142,6 +144,7 @@ export default function SeatMap({
       const res = await fetcher(`/api/seats/status?tripId=${encodeURIComponent(tripId)}&sessionId=${encodeURIComponent(effectiveUserId)}`);
       if (!res.ok) return;
       const data = await res.json();
+      setNowMs(Date.now());
       if (data.statuses) {
         const statuses = data.statuses as Record<string, SeatLock>;
         setSeatStatuses(statuses);
@@ -179,6 +182,7 @@ export default function SeatMap({
         if (!res.ok) return;
         const data = await res.json();
         if (!isCancelled && data.statuses) {
+          setNowMs(Date.now());
           setSeatStatuses(data.statuses as Record<string, SeatLock>);
         }
       } catch (e) {
@@ -369,8 +373,6 @@ export default function SeatMap({
   }, [layout]);
 
   const renderGrid = () => {
-    const now = Date.now();
-
     return grid.map((rowCells, r) => (
       <div key={`row-${r}`} className="flex gap-1 sm:gap-1.5 mb-1 sm:mb-1.5 items-center justify-center">
         {rowCells.map((cell, c) => {
@@ -406,7 +408,7 @@ export default function SeatMap({
           const statusInfo = seatStatuses[seatId] || seatStatuses[displayNumber] || seatStatuses[String(cell.seatNumber)];
           const isBooked = statusInfo?.status === 'booked';
           const isLockedByMe = statusInfo?.status === 'locked' && Boolean(statusInfo.isMine || statusInfo.userId === effectiveUserId);
-          const isLockedByOther = statusInfo?.status === 'locked' && !statusInfo.isMine && statusInfo.userId !== effectiveUserId && Boolean(statusInfo.expiresAt && statusInfo.expiresAt > now);
+          const isLockedByOther = statusInfo?.status === 'locked' && !statusInfo.isMine && statusInfo.userId !== effectiveUserId && Boolean(statusInfo.expiresAt && statusInfo.expiresAt > nowMs);
           const isSelected = selectedSeats.includes(seatId) || selectedSeats.includes(displayNumber);
 
           return (

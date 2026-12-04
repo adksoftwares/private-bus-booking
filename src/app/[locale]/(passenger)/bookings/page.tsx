@@ -36,6 +36,7 @@ export default function PassengerBookingsPage() {
   const [guestRefInput, setGuestRefInput] = useState('');
   const [guestPhoneInput, setGuestPhoneInput] = useState('');
   const [guestLookupError, setGuestLookupError] = useState('');
+  const [lookingUpGuest, setLookingUpGuest] = useState(false);
 
   // Account linking modal state
   const [showLinkModal, setShowLinkModal] = useState(false);
@@ -81,19 +82,51 @@ export default function PassengerBookingsPage() {
     };
   }, [user?.uid, loadUserBookings]);
 
-  const handleGuestLookup = (e: React.FormEvent) => {
+  const handleGuestLookup = async (e: React.FormEvent) => {
     e.preventDefault();
     setGuestLookupError('');
-    const cleanRef = guestRefInput.trim();
+    const cleanRef = guestRefInput.trim().toUpperCase();
+    const cleanPhone = guestPhoneInput.trim();
     if (!cleanRef) {
       setGuestLookupError("Please enter your Booking Reference or Order ID.");
       return;
     }
-    if (!guestPhoneInput.trim()) {
+    if (!cleanPhone) {
       setGuestLookupError("Please enter the passenger phone number used at checkout.");
       return;
     }
-    router.push(`/ticket/${encodeURIComponent(cleanRef)}`);
+
+    setLookingUpGuest(true);
+    try {
+      const res = await fetch('/api/bookings/lookup', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reference: cleanRef,
+          phone: cleanPhone
+        })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.booking) {
+        setGuestLookupError(data.error || 'No booking matched that reference and mobile number.');
+        return;
+      }
+
+      const targetRef = data.booking.bookingReference || data.booking.id || cleanRef;
+      try {
+        sessionStorage.setItem(`verified_ticket_phone_${targetRef}`, cleanPhone);
+        if (data.booking.id) {
+          sessionStorage.setItem(`verified_ticket_phone_${data.booking.id}`, cleanPhone);
+        }
+      } catch {
+        // Ignore sessionStorage errors
+      }
+      router.push(`/ticket/${encodeURIComponent(targetRef)}`);
+    } catch {
+      setGuestLookupError('Unable to verify your booking right now. Please try again.');
+    } finally {
+      setLookingUpGuest(false);
+    }
   };
 
   const handleLinkGuestBooking = async (e: React.FormEvent) => {
@@ -237,10 +270,11 @@ export default function PassengerBookingsPage() {
 
             <button
               type="submit"
-              className="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-3.5 rounded-xl transition shadow-md hover:shadow-lg active:scale-95 cursor-pointer flex items-center justify-center gap-2 text-sm mt-2"
+              disabled={lookingUpGuest}
+              className="w-full bg-orange-600 hover:bg-orange-700 disabled:opacity-60 text-white font-bold py-3.5 rounded-xl transition shadow-md hover:shadow-lg active:scale-95 cursor-pointer flex items-center justify-center gap-2 text-sm mt-2"
             >
               <Search className="w-4 h-4" />
-              <span>{t('findViewTicket')}</span>
+              <span>{lookingUpGuest ? 'Verifying Ticket...' : t('findViewTicket')}</span>
             </button>
           </form>
 

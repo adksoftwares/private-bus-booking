@@ -364,7 +364,7 @@ export default function SeatMap({
   }, [readOnly, effectiveUserId, seatStatuses, selectedSeats, onSeatSelect, tripId, authFetch, fetchSeatStatuses]);
 
   // Generate authoritative bus seating topology matching real Sri Lankan buses
-  const { layoutType, grid } = useMemo(() => {
+  const { layoutType, cols, grid } = useMemo(() => {
     return generateBusSeatGrid(
       layout?.type,
       layout?.totalSeats,
@@ -373,61 +373,80 @@ export default function SeatMap({
   }, [layout]);
 
   const renderGrid = () => {
-    return grid.map((rowCells, r) => (
-      <div key={`row-${r}`} className="flex gap-1 sm:gap-1.5 mb-1 sm:mb-1.5 items-center justify-center">
-        {rowCells.map((cell, c) => {
-          if (cell.type === 'aisle') {
-            return (
-              <div 
-                key={`aisle-${r}-${c}`} 
-                className={`${layoutType === '2x3' ? 'w-4 sm:w-5' : layoutType === '2+1' ? 'w-6 sm:w-8' : 'w-5 sm:w-6'} flex items-center justify-center shrink-0`}
-                title="Walkway Aisle"
-              >
-                <div className="h-full w-px border-r border-dashed border-slate-300"></div>
-              </div>
-            );
-          }
+    return (
+      <div
+        className="grid gap-1 sm:gap-1.5 items-center justify-items-center mx-auto"
+        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, auto))` }}
+      >
+        {grid.flatMap((rowCells, r) =>
+          rowCells.map((cell, c) => {
+            if (cell.type === 'aisle') {
+              return (
+                <div
+                  key={`aisle-${r}-${c}`}
+                  className="w-full min-w-5 sm:min-w-6 h-11 sm:h-12 flex items-center justify-center"
+                  title="Walkway Aisle"
+                >
+                  <div className="h-full w-px border-r border-dashed border-slate-300" />
+                </div>
+              );
+            }
 
-          if (cell.type === 'empty') {
+            if (cell.type === 'empty') {
+              if (cell.isRearDoor && c === 0 && rowCells[1]?.isRearDoor) {
+                return (
+                  <div
+                    key={`door-${r}-${c}`}
+                    className="col-span-2 w-full h-11 sm:h-12 rounded-xl border border-dashed border-slate-300 bg-slate-100/80 flex items-center justify-center text-[9px] font-black uppercase tracking-wider text-slate-400 select-none"
+                    title="Rear Passenger Entrance / Exit Door"
+                  >
+                    Rear Door
+                  </div>
+                );
+              }
+              if (cell.isRearDoor && c === 1 && rowCells[0]?.isRearDoor) {
+                return null;
+              }
+              return (
+                <div
+                  key={`empty-${r}-${c}`}
+                  className="w-10 sm:w-[50px] h-11 sm:h-12 shrink-0 opacity-0 pointer-events-none"
+                />
+              );
+            }
+
+            // Seat Cell
+            const seatId = cell.seatId || `S${cell.seatNumber}`;
+            const displayNumber = cell.displayNumber || String(cell.seatNumber).padStart(2, '0');
+            const seatType = {
+              code: cell.seatCode || 'W',
+              label: cell.label || 'Passenger Seat'
+            };
+
+            const statusInfo = seatStatuses[seatId] || seatStatuses[displayNumber] || seatStatuses[String(cell.seatNumber)];
+            const isBooked = statusInfo?.status === 'booked';
+            const isLockedByMe = statusInfo?.status === 'locked' && Boolean(statusInfo.isMine || statusInfo.userId === effectiveUserId);
+            const isLockedByOther = statusInfo?.status === 'locked' && !statusInfo.isMine && statusInfo.userId !== effectiveUserId && Boolean(statusInfo.expiresAt && statusInfo.expiresAt > nowMs);
+            const isSelected = selectedSeats.includes(seatId) || selectedSeats.includes(displayNumber);
+
             return (
-              <div 
-                key={`empty-${r}-${c}`} 
-                className="w-8.5 sm:w-10.5 h-11 sm:h-12 shrink-0 opacity-0 pointer-events-none" 
+              <SeatButton
+                key={seatId}
+                seatId={seatId}
+                displayNumber={displayNumber}
+                seatType={seatType}
+                isBooked={isBooked}
+                isLockedByOther={isLockedByOther}
+                isSelected={isSelected}
+                isLockedByMe={isLockedByMe}
+                readOnly={readOnly}
+                onClick={handleSeatClick}
               />
             );
-          }
-
-          // Seat Cell
-          const seatId = cell.seatId || `S${cell.seatNumber}`;
-          const displayNumber = cell.displayNumber || String(cell.seatNumber).padStart(2, '0');
-          const seatType = {
-            code: cell.seatCode || 'W',
-            label: cell.label || 'Passenger Seat'
-          };
-
-          const statusInfo = seatStatuses[seatId] || seatStatuses[displayNumber] || seatStatuses[String(cell.seatNumber)];
-          const isBooked = statusInfo?.status === 'booked';
-          const isLockedByMe = statusInfo?.status === 'locked' && Boolean(statusInfo.isMine || statusInfo.userId === effectiveUserId);
-          const isLockedByOther = statusInfo?.status === 'locked' && !statusInfo.isMine && statusInfo.userId !== effectiveUserId && Boolean(statusInfo.expiresAt && statusInfo.expiresAt > nowMs);
-          const isSelected = selectedSeats.includes(seatId) || selectedSeats.includes(displayNumber);
-
-          return (
-            <SeatButton
-              key={seatId}
-              seatId={seatId}
-              displayNumber={displayNumber}
-              seatType={seatType}
-              isBooked={isBooked}
-              isLockedByOther={isLockedByOther}
-              isSelected={isSelected}
-              isLockedByMe={isLockedByMe}
-              readOnly={readOnly}
-              onClick={handleSeatClick}
-            />
-          );
-        })}
+          })
+        )}
       </div>
-    ));
+    );
   };
 
   return (

@@ -216,58 +216,76 @@ export default function NewBusPage() {
 
   // Helper to render live visual seat map matching authentic Sri Lankan bus coach
   const renderPreviewGrid = () => {
-    return previewLayout.grid.map((rowCells, r) => (
-      <div key={`row-${r}`} className="flex items-center justify-center gap-1">
-        {rowCells.map((cell, c) => {
-          if (cell.type === 'aisle') {
+    return (
+      <div
+        className="grid gap-1 items-center justify-items-center mx-auto"
+        style={{ gridTemplateColumns: `repeat(${previewLayout.cols}, minmax(0, auto))` }}
+      >
+        {previewLayout.grid.flatMap((rowCells, r) =>
+          rowCells.map((cell, c) => {
+            if (cell.type === 'aisle') {
+              return (
+                <div
+                  key={`aisle-${r}-${c}`}
+                  className="w-full min-w-4 h-6 flex items-center justify-center"
+                >
+                  <div className="h-full w-px border-r border-dashed border-slate-700" />
+                </div>
+              );
+            }
+
+            if (cell.type === 'empty') {
+              if (cell.isRearDoor && c === 0 && rowCells[1]?.isRearDoor) {
+                return (
+                  <div
+                    key={`door-${r}-${c}`}
+                    className="col-span-2 w-full h-6 rounded border border-dashed border-slate-700 bg-slate-900/80 flex items-center justify-center text-[7px] font-black uppercase text-slate-400"
+                  >
+                    DOOR
+                  </div>
+                );
+              }
+              if (cell.isRearDoor && c === 1 && rowCells[0]?.isRearDoor) {
+                return null;
+              }
+              return (
+                <div
+                  key={`empty-${r}-${c}`}
+                  className={`${layoutType === '2x3' ? 'w-7 h-6' : layoutType === '2+1' ? 'w-8 h-6' : 'w-7 h-6'} opacity-0`}
+                />
+              );
+            }
+
+            const currentNum = cell.seatNumber;
+            const displayNum = cell.displayNumber;
+            const seatCode = cell.seatCode || 'W';
+            const isBackCenterSeat = seatCode === 'C';
+
             return (
-              <div 
-                key={`aisle-${r}-${c}`} 
-                className={`${layoutType === '2x3' ? 'w-3.5' : layoutType === '2+1' ? 'w-6' : 'w-5'} flex items-center justify-center`}
-              >
-                <div className="h-full w-px border-r border-dashed border-slate-700"></div>
-              </div>
-            );
-          }
-
-          if (cell.type === 'empty') {
-            return (
-              <div 
-                key={`empty-${r}-${c}`} 
-                className={`${layoutType === '2x3' ? 'w-6 h-6' : layoutType === '2+1' ? 'w-7 h-6' : 'w-6 h-6'} opacity-0`} 
-              />
-            );
-          }
-
-          const currentNum = cell.seatNumber;
-          const displayNum = cell.displayNumber;
-          const seatCode = cell.seatCode || 'W';
-          const isBackCenterSeat = seatCode === 'C';
-
-          return (
-            <div
-              key={`seat-${currentNum}`}
-              className="relative inline-flex items-center justify-center select-none"
-              title={`Seat S${currentNum} (${seatCode}) - ${cell.label}`}
-            >
-              {/* Mini Left Armrest */}
-              <div className="w-0.5 sm:w-1 h-4 bg-slate-900 border border-slate-700 rounded-l-xs shrink-0 -mr-[1px] z-0" />
-
-              {/* Mini Main Cushion */}
               <div
-                className={`${layoutType === '2x3' ? 'w-5.5 h-6 text-[8px]' : layoutType === '2+1' ? 'w-7 h-6 text-[9px]' : 'w-6 h-6 text-[8.5px]'} rounded-t-sm rounded-b-2xs bg-slate-800 border border-slate-700 flex flex-col items-center justify-between py-0.5 font-mono font-bold z-10 ${isBackCenterSeat ? 'border-amber-500/60 bg-amber-950/40 text-amber-300' : seatCode === 'VIP' ? 'border-purple-500/60 bg-purple-950/40 text-purple-300' : 'text-slate-200'}`}
+                key={`seat-${currentNum}`}
+                className="relative inline-flex items-center justify-center select-none"
+                title={`Seat S${currentNum} (${seatCode}) - ${cell.label}`}
               >
-                <span className="leading-none">{displayNum}</span>
-                <div className="w-2.5 h-0.5 bg-slate-950 rounded-2xs" />
-              </div>
+                {/* Mini Left Armrest */}
+                <div className="w-0.5 sm:w-1 h-4 bg-slate-900 border border-slate-700 rounded-l-xs shrink-0 -mr-[1px] z-0" />
 
-              {/* Mini Right Armrest */}
-              <div className="w-0.5 sm:w-1 h-4 bg-slate-900 border border-slate-700 rounded-r-xs shrink-0 -ml-[1px] z-0" />
-            </div>
-          );
-        })}
+                {/* Mini Main Cushion */}
+                <div
+                  className={`${layoutType === '2x3' ? 'w-5.5 h-6 text-[8px]' : layoutType === '2+1' ? 'w-7 h-6 text-[9px]' : 'w-6 h-6 text-[8.5px]'} rounded-t-sm rounded-b-2xs bg-slate-800 border border-slate-700 flex flex-col items-center justify-between py-0.5 font-mono font-bold z-10 ${isBackCenterSeat ? 'border-amber-500/60 bg-amber-950/40 text-amber-300' : seatCode === 'VIP' ? 'border-purple-500/60 bg-purple-950/40 text-purple-300' : 'text-slate-200'}`}
+                >
+                  <span className="leading-none">{displayNum}</span>
+                  <div className="w-2.5 h-0.5 bg-slate-950 rounded-2xs" />
+                </div>
+
+                {/* Mini Right Armrest */}
+                <div className="w-0.5 sm:w-1 h-4 bg-slate-900 border border-slate-700 rounded-r-xs shrink-0 -ml-[1px] z-0" />
+              </div>
+            );
+          })
+        )}
       </div>
-    ));
+    );
   };
 
   if (authLoading) {

@@ -391,9 +391,9 @@ export default function BookingPage() {
                     }}
                     className="p-2.5 text-left rounded-xl transition cursor-pointer text-xs hover:bg-slate-200/60 text-slate-600 font-bold"
                   >
-                    <div className="flex items-center gap-1.5 mb-0.5 text-slate-800">
-                      <LogIn className="w-3.5 h-3.5 text-slate-500" />
-                      <span>{t('signInRegister')}</span>
+                    <div className="flex items-center gap-1.5 mb-0.5 text-slate-800 whitespace-nowrap">
+                      <LogIn className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                      <span className="truncate">{t('signInRegister')}</span>
                     </div>
                     <span className="text-[10px] text-slate-400 font-normal block leading-tight">
                       Save to account

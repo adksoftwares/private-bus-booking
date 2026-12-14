@@ -367,10 +367,16 @@ export default function SeatMap({
   }, [layout]);
 
   const renderGrid = () => {
+    const gridColClass =
+      cols === 4
+        ? 'grid-cols-[repeat(4,minmax(0,auto))]'
+        : cols === 5
+        ? 'grid-cols-[repeat(5,minmax(0,auto))]'
+        : 'grid-cols-[repeat(6,minmax(0,auto))]';
+
     return (
       <div
-        className="grid gap-1 sm:gap-1.5 items-center justify-items-center mx-auto"
-        style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, auto))` }}
+        className={`grid ${gridColClass} gap-1 sm:gap-1.5 items-center justify-items-center mx-auto`}
       >
         {grid.flatMap((rowCells, r) =>
           rowCells.map((cell, c) => {

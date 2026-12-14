@@ -231,3 +231,9 @@ button:disabled {
     max-width: 100% !important;
   }
 }
+
+.hero-route-backdrop {
+  background-image:
+    radial-gradient(circle at 80% 20%, rgba(207, 96, 48, 0.45), transparent 45%),
+    radial-gradient(circle at 15% 80%, rgba(56, 189, 248, 0.2), transparent 40%);
+}

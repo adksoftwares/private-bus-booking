@@ -547,13 +547,26 @@ export default function TripsManagementPage() {
                       <div className="w-28 h-2 bg-slate-100 rounded-full overflow-hidden mt-1 mb-1">
                         <div
                           className={`h-full rounded-full ${
+                            [
+                              'w-0',
+                              'w-[10%]',
+                              'w-[20%]',
+                              'w-[30%]',
+                              'w-[40%]',
+                              'w-[50%]',
+                              'w-[60%]',
+                              'w-[70%]',
+                              'w-[80%]',
+                              'w-[90%]',
+                              'w-full'
+                            ][Math.min(10, Math.max(0, Math.round(occupancyPct / 10)))]
+                          } ${
                             occupancyPct > 80
                               ? 'bg-red-500'
                               : occupancyPct > 40
                               ? 'bg-[#cf6030]'
                               : 'bg-emerald-500'
                           }`}
-                          style={{ width: `${occupancyPct}%` }}
                         />
                       </div>
                       <div className="text-[11px] font-bold text-emerald-700 tabular-nums">

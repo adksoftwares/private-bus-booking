@@ -34,6 +34,7 @@ import { getOrCreateGuestSession, getVerifiedGuestSessionId, GUEST_SESSION_COOKI
 import { buildTicketTokenCookieHeader, getVerifiedTicketTokenFromRequest } from '../src/lib/ticket-cookie';
 import { sanitizeRedirectPath } from '../src/lib/url-safety';
 import { getClientIp } from '../src/lib/rate-limiter';
+import { buildCspHeader } from '../src/lib/csp';
 import fs from 'fs';
 import path from 'path';
 
@@ -1617,11 +1618,16 @@ async function runTestSuite() {
   assert(!guestSessionSrc.includes('SUPABASE_SERVICE_ROLE_KEY'), 'guest-session.ts does not fall back to SUPABASE_SERVICE_ROLE_KEY');
 
   const nextCfgSrc = fs.readFileSync(path.join(rootDir, 'next.config.ts'), 'utf8');
-  const scriptSrcMatch = nextCfgSrc.match(/script-src[^"]+/);
-  assert(Boolean(scriptSrcMatch && !scriptSrcMatch[0].includes('unsafe-inline')), 'next.config.ts script-src omits unsafe-inline');
+  assert(nextCfgSrc.includes('buildCspHeader'), 'next.config.ts uses shared buildCspHeader');
 
   const proxySrc = fs.readFileSync(path.join(rootDir, 'src/proxy.ts'), 'utf8');
-  assert(proxySrc.includes("'nonce-${nonce}'") && proxySrc.includes('x-nonce'), 'src/proxy.ts enforces per-request CSP nonces');
+  assert(proxySrc.includes('buildCspHeader') && proxySrc.includes('x-nonce'), 'src/proxy.ts enforces per-request CSP nonces');
+
+  const builtNonceCsp = buildCspHeader({ nonce: 'testNonce123', isDev: false });
+  assert(!builtNonceCsp.includes("'unsafe-inline'"), 'CSP omits unsafe-inline in both script-src and style-src');
+  assert(!builtNonceCsp.includes('*.'), 'CSP contains no wildcard host patterns');
+  assert(builtNonceCsp.includes("'nonce-testNonce123'"), 'CSP attaches per-request nonce');
+  assert(proxySrc.includes('hardenSetCookieHeaders') && proxySrc.includes('new NextResponse(null'), 'src/proxy.ts hardens Set-Cookie flags and strips redirect bodies');
 
   for (const rel of [
     'src/app/[locale]/(public)/book/[tripId]/page.tsx',

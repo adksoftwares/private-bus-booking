@@ -28,11 +28,7 @@ export default function HomePage() {
           {/* Subtle Transport Route Line Backdrop */}
           <div
             aria-hidden="true"
-            className="absolute inset-0 opacity-20 pointer-events-none"
-            style={{
-              backgroundImage:
-                'radial-gradient(circle at 80% 20%, rgba(207, 96, 48, 0.45), transparent 45%), radial-gradient(circle at 15% 80%, rgba(56, 189, 248, 0.2), transparent 40%)'
-            }}
+            className="absolute inset-0 opacity-20 pointer-events-none hero-route-backdrop"
           />
 
           <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

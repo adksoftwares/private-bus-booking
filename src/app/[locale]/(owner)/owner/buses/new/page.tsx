@@ -216,10 +216,16 @@ export default function NewBusPage() {
 
   // Helper to render live visual seat map matching authentic Sri Lankan bus coach
   const renderPreviewGrid = () => {
+    const gridColClass =
+      previewLayout.cols === 4
+        ? 'grid-cols-[repeat(4,minmax(0,auto))]'
+        : previewLayout.cols === 5
+        ? 'grid-cols-[repeat(5,minmax(0,auto))]'
+        : 'grid-cols-[repeat(6,minmax(0,auto))]';
+
     return (
       <div
-        className="grid gap-1 items-center justify-items-center mx-auto"
-        style={{ gridTemplateColumns: `repeat(${previewLayout.cols}, minmax(0, auto))` }}
+        className={`grid ${gridColClass} gap-1 items-center justify-items-center mx-auto`}
       >
         {previewLayout.grid.flatMap((rowCells, r) =>
           rowCells.map((cell, c) => {

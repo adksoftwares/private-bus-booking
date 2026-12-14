@@ -1,21 +1,11 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from 'next-intl/plugin';
+import { buildCspHeader } from './src/lib/csp';
 
 const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
-
-const contentSecurityPolicy = [
-  "default-src 'self'",
-  "script-src 'self' https://www.payhere.lk https://sandbox.payhere.lk",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.openstreetmap.org https://www.payhere.lk https://sandbox.payhere.lk https://*.supabase.co",
-  "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://www.payhere.lk https://sandbox.payhere.lk https://nominatim.openstreetmap.org",
-  "frame-src 'self' https://www.payhere.lk https://sandbox.payhere.lk",
-  "form-action 'self' https://www.payhere.lk https://sandbox.payhere.lk",
-  "frame-ancestors 'self'",
-  "base-uri 'self'",
-  "object-src 'none'"
-].join('; ');
+const contentSecurityPolicy = buildCspHeader({
+  isDev: process.env.NODE_ENV === 'development'
+});
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
@@ -43,6 +33,10 @@ const nextConfig: NextConfig = {
           {
             key: 'Permissions-Policy',
             value: 'camera=(), microphone=(), geolocation=(self)'
+          },
+          {
+            key: 'Cross-Origin-Resource-Policy',
+            value: 'same-origin'
           },
           {
             key: 'Strict-Transport-Security',

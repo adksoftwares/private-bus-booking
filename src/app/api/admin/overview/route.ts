@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { logAudit, requireAdmin } from '@/lib/auth-server';
+import { invalidateAuthUserCache, logAudit, requireAdmin } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { adminActionSchema, formatZodError } from '@/lib/validation/schemas';
 import { BookingFares } from '@/types/booking';
@@ -170,6 +170,24 @@ export async function PATCH(req: Request) {
       const { error } = await admin.from('owners').update({ status }).eq('id', targetId);
       if (error) throw error;
 
+      // Sync authoritative profile role with operator approval status (never demote Admin)
+      const { data: targetProfile } = await admin
+        .from('profiles')
+        .select('role')
+        .eq('id', targetId)
+        .maybeSingle();
+
+      if (targetProfile && targetProfile.role !== 'Admin') {
+        const nextRole = status === 'active' ? 'Owner' : targetProfile.role === 'Owner' ? 'Passenger' : targetProfile.role;
+        if (nextRole !== targetProfile.role) {
+          await admin
+            .from('profiles')
+            .update({ role: nextRole, updated_at: new Date().toISOString() })
+            .eq('id', targetId);
+        }
+      }
+
+      invalidateAuthUserCache(targetId);
       await logAudit('ADMIN_OWNER_STATUS_UPDATED', 'owner', targetId, { status }, authUser.uid, authUser.role);
       return NextResponse.json({ success: true });
     }

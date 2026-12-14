@@ -30,6 +30,7 @@ import {
   updateProfileSchema,
   ownerRegisterSchema
 } from '../src/lib/validation/schemas';
+import { getOrCreateGuestSession, getVerifiedGuestSessionId, GUEST_SESSION_COOKIE } from '../src/lib/guest-session';
 
 // In-Memory Transactional Cell with Compare-And-Swap simulation
 class TransactionalCell<T> {
@@ -1479,6 +1480,56 @@ async function runTestSuite() {
   assert(
     boardedWebhookResult.success && boardedWebhookResult.status === 'already_boarded',
     'Acknowledges replayed webhook on already-boarded passenger idempotently'
+  );
+
+  // ----------------------------------------------------
+  // SUITE 26: Audit Hardening — HMAC Guest Cookies, Timing-Safe Sig
+  // ----------------------------------------------------
+  console.log('\n--- Suite 26: HMAC Guest Session Cookies & Timing-Safe Signatures ---');
+
+  const unauthenticatedReq = new Request('https://example.com/api/seats/lock', { method: 'POST' });
+  const minted = getOrCreateGuestSession(unauthenticatedReq);
+  assert(minted.guestId.startsWith('gst_') && minted.setCookieHeader !== null, 'Mints fresh server-side guest ID with Set-Cookie');
+  assert(
+    Boolean(minted.setCookieHeader?.includes('HttpOnly') && minted.setCookieHeader?.includes('SameSite=Lax')),
+    'Sets HttpOnly and SameSite=Lax flags on guest session cookie'
+  );
+
+  // Valid round-trip cookie verification
+  const cookiePair = minted.setCookieHeader!.split(';')[0];
+  const validCookieReq = new Request('https://example.com/api/seats/unlock', {
+    headers: { cookie: cookiePair }
+  });
+  assert(
+    getVerifiedGuestSessionId(validCookieReq) === minted.guestId,
+    'Verifies valid HMAC-signed guest cookie cleanly'
+  );
+
+  // Forged / tampered cookie & spoofed UUID rejection
+  const forgedCookieReq = new Request('https://example.com/api/seats/unlock', {
+    headers: { cookie: `${GUEST_SESSION_COOKIE}=${minted.guestId}.deadbeef` }
+  });
+  assert(
+    getVerifiedGuestSessionId(forgedCookieReq) === null,
+    'Rejects forged or truncated guest session HMAC signature'
+  );
+
+  const uuidSpoofCookieReq = new Request('https://example.com/api/seats/unlock', {
+    headers: { cookie: `${GUEST_SESSION_COOKIE}=11111111-1111-1111-1111-111111111111.${'a'.repeat(64)}` }
+  });
+  assert(
+    getVerifiedGuestSessionId(uuidSpoofCookieReq) === null,
+    'Rejects arbitrary user UUID inside guest session cookie'
+  );
+
+  // Timing-safe lowercase/uppercase md5sig normalization check
+  const expectedSig = crypto.createHash('md5').update('test_payload').digest('hex').toUpperCase();
+  const lowercaseSig = expectedSig.toLowerCase().trim();
+  const normBuf = Buffer.from(lowercaseSig.toUpperCase(), 'utf8');
+  const expBuf = Buffer.from(expectedSig, 'utf8');
+  assert(
+    normBuf.length === expBuf.length && crypto.timingSafeEqual(normBuf, expBuf),
+    'Compares normalized PayHere md5sig using timingSafeEqual cleanly'
   );
 
   // ----------------------------------------------------

@@ -22,42 +22,9 @@ export interface AuthenticatedUser {
   isPassenger: boolean;
 }
 
-interface CachedAuthUser {
-  user: AuthenticatedUser;
-  expiresAt: number;
-}
-
-const authUserCache = new Map<string, CachedAuthUser>();
-
-function getCachedAuthUser(token: string): AuthenticatedUser | null {
-  const cached = authUserCache.get(token);
-  if (!cached) return null;
-  if (Date.now() > cached.expiresAt) {
-    authUserCache.delete(token);
-    return null;
-  }
-  return cached.user;
-}
-
-function setCachedAuthUser(token: string, user: AuthenticatedUser, ttlSeconds = 60): void {
-  if (authUserCache.size > 1000) {
-    authUserCache.clear();
-  }
-  authUserCache.set(token, {
-    user,
-    expiresAt: Date.now() + ttlSeconds * 1000
-  });
-}
-
-/**
- * Invalidates all cached auth entries for a specific user (e.g. after role upgrade or profile change).
- */
-export function invalidateAuthUserCache(uid: string): void {
-  for (const [token, entry] of authUserCache.entries()) {
-    if (entry.user.uid === uid) {
-      authUserCache.delete(token);
-    }
-  }
+export function invalidateAuthUserCache(uid?: string): void {
+  // Cross-request role caching disabled so privilege changes and suspensions apply immediately across serverless instances.
+  void uid;
 }
 
 /**
@@ -75,11 +42,6 @@ export async function getAuthenticatedUser(req: Request): Promise<AuthenticatedU
     if (authHeader && authHeader.startsWith('Bearer ')) {
       bearerToken = authHeader.substring(7).trim();
       if (bearerToken) {
-        const cached = getCachedAuthUser(bearerToken);
-        if (cached) {
-          return cached;
-        }
-
         // 1. Authoritative verification using standard anon key (doesn't fail if service role is missing)
         try {
           const authClient = createSupabaseClient<Database>(supabaseUrl, supabaseAnonKey, {
@@ -177,21 +139,24 @@ export async function getAuthenticatedUser(req: Request): Promise<AuthenticatedU
 
     if (profileData?.role) {
       role = profileData.role as UserRole;
-    } else {
-      // Check owners table
+    }
+
+    // Verify operator approval status authoritatively so pending/suspended owners cannot retain Owner privileges
+    if (role === 'Owner') {
       try {
         const supabaseAdmin = getSupabaseAdminClient();
         const { data: owner } = await supabaseAdmin
           .from('owners')
-          .select('id')
+          .select('id, status')
           .eq('id', uid)
           .maybeSingle();
 
-        if (owner) {
-          role = 'Owner';
+        if (!owner || owner.status !== 'active') {
+          role = 'Passenger';
         }
       } catch {
-        // ignore
+        // Fail closed if verification cannot confirm active operator status
+        role = 'Passenger';
       }
     }
 
@@ -206,10 +171,6 @@ export async function getAuthenticatedUser(req: Request): Promise<AuthenticatedU
       isConductor: role === 'Conductor' || role === 'Owner' || role === 'Admin',
       isPassenger: role === 'Passenger'
     };
-
-    if (bearerToken) {
-      setCachedAuthUser(bearerToken, authenticatedUser, 60);
-    }
 
     return authenticatedUser;
   } catch {

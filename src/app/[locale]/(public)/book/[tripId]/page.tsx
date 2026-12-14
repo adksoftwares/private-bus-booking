@@ -129,11 +129,10 @@ export default function BookingPage() {
     setSubmitting(true);
 
     try {
-      const guestSessionId = typeof window !== 'undefined' ? sessionStorage.getItem('bus_guest_session_id') : null;
-
-      // Authoritative Server-side Pending Booking Creation
+      // Authoritative Server-side Pending Booking Creation (uses signed HttpOnly cookie for guest locks)
       const response = await authFetch('/api/bookings/create-pending', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           tripId,
@@ -142,8 +141,7 @@ export default function BookingPage() {
             name: passengerDetails.name.trim(),
             phone: passengerDetails.phone.trim(),
             email: passengerDetails.email.trim()
-          },
-          guestSessionId
+          }
         })
       });
 

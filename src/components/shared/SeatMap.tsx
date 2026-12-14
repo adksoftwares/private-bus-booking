@@ -118,19 +118,7 @@ export default function SeatMap({
   const targetSeatIntentRef = useRef<Map<string, boolean>>(new Map());
   const pendingRequestsRef = useRef<Map<string, AbortController>>(new Map());
 
-  const [guestSessionId] = useState<string>(() => {
-    if (typeof window !== 'undefined') {
-      let sid = sessionStorage.getItem('bus_guest_session_id');
-      if (!sid) {
-        sid = 'gst_' + Math.random().toString(36).substring(2, 11) + Date.now().toString(36);
-        sessionStorage.setItem('bus_guest_session_id', sid);
-      }
-      return sid;
-    }
-    return '';
-  });
-
-  const effectiveUserId = user?.uid || guestSessionId;
+  const effectiveUserId = user?.uid || 'guest_cookie_session';
 
   const onSeatSelectRef = useRef(onSeatSelect);
   useEffect(() => {
@@ -141,7 +129,9 @@ export default function SeatMap({
     if (!tripId) return;
     try {
       const fetcher = authFetch || fetch;
-      const res = await fetcher(`/api/seats/status?tripId=${encodeURIComponent(tripId)}&sessionId=${encodeURIComponent(effectiveUserId)}`);
+      const res = await fetcher(`/api/seats/status?tripId=${encodeURIComponent(tripId)}`, {
+        credentials: 'same-origin'
+      });
       if (!res.ok) return;
       const data = await res.json();
       setNowMs(Date.now());
@@ -155,7 +145,7 @@ export default function SeatMap({
             const sInfo = statuses[s];
             if (!sInfo) return true; // keep optimistic selection while sync completes
             if (sInfo.status === 'booked') return false;
-            const isLockedByOther = sInfo.status === 'locked' && !sInfo.isMine && sInfo.userId !== effectiveUserId;
+            const isLockedByOther = sInfo.status === 'locked' && !sInfo.isMine;
             if (isLockedByOther) return false;
             return true;
           });
@@ -169,7 +159,7 @@ export default function SeatMap({
     } catch (e) {
       console.warn("Error fetching seat statuses:", e);
     }
-  }, [tripId, effectiveUserId, authFetch]);
+  }, [tripId, authFetch]);
 
   useEffect(() => {
     let isCancelled = false;
@@ -178,7 +168,9 @@ export default function SeatMap({
       if (!tripId) return;
       try {
         const fetcher = authFetch || fetch;
-        const res = await fetcher(`/api/seats/status?tripId=${encodeURIComponent(tripId)}&sessionId=${encodeURIComponent(effectiveUserId)}`);
+        const res = await fetcher(`/api/seats/status?tripId=${encodeURIComponent(tripId)}`, {
+          credentials: 'same-origin'
+        });
         if (!res.ok) return;
         const data = await res.json();
         if (!isCancelled && data.statuses) {
@@ -218,17 +210,17 @@ export default function SeatMap({
       channel.unsubscribe();
       clearInterval(pollInterval);
     };
-  }, [tripId, fetchSeatStatuses, effectiveUserId, authFetch]);
+  }, [tripId, fetchSeatStatuses, authFetch]);
 
   // Non-blocking, instant 0.00ms physical feedback handler
   const handleSeatClick = useCallback((seatId: string) => {
-    if (readOnly || !effectiveUserId) return;
+    if (readOnly) return;
 
     const status = seatStatuses[seatId];
     if (status?.status === 'booked') return;
     
     const currentTime = Date.now();
-    if (status?.status === 'locked' && status.userId !== effectiveUserId && !status.isMine && status.expiresAt && status.expiresAt > currentTime) {
+    if (status?.status === 'locked' && !status.isMine && status.expiresAt && status.expiresAt > currentTime) {
       return;
     }
 
@@ -281,11 +273,11 @@ export default function SeatMap({
     if (willBeSelected) {
       fetcher('/api/seats/lock', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           tripId,
-          seatId,
-          guestSessionId: effectiveUserId
+          seatId
         }),
         signal: abortController.signal
       })
@@ -297,8 +289,9 @@ export default function SeatMap({
           if (!targetSeatIntentRef.current.get(seatId)) {
             fetcher('/api/seats/unlock', {
               method: 'POST',
+              credentials: 'same-origin',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ tripId, seatId, guestSessionId: effectiveUserId })
+              body: JSON.stringify({ tripId, seatId })
             }).catch(() => {});
             return;
           }
@@ -332,11 +325,11 @@ export default function SeatMap({
     } else {
       fetcher('/api/seats/unlock', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           tripId,
-          seatId,
-          guestSessionId: effectiveUserId
+          seatId
         }),
         signal: abortController.signal
       })
@@ -346,8 +339,9 @@ export default function SeatMap({
           if (targetSeatIntentRef.current.get(seatId)) {
             fetcher('/api/seats/lock', {
               method: 'POST',
+              credentials: 'same-origin',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ tripId, seatId, guestSessionId: effectiveUserId })
+              body: JSON.stringify({ tripId, seatId })
             }).catch(() => {});
           }
         })
@@ -425,8 +419,8 @@ export default function SeatMap({
 
             const statusInfo = seatStatuses[seatId] || seatStatuses[displayNumber] || seatStatuses[String(cell.seatNumber)];
             const isBooked = statusInfo?.status === 'booked';
-            const isLockedByMe = statusInfo?.status === 'locked' && Boolean(statusInfo.isMine || statusInfo.userId === effectiveUserId);
-            const isLockedByOther = statusInfo?.status === 'locked' && !statusInfo.isMine && statusInfo.userId !== effectiveUserId && Boolean(statusInfo.expiresAt && statusInfo.expiresAt > nowMs);
+            const isLockedByMe = statusInfo?.status === 'locked' && Boolean(statusInfo.isMine);
+            const isLockedByOther = statusInfo?.status === 'locked' && !statusInfo.isMine && Boolean(statusInfo.expiresAt && statusInfo.expiresAt > nowMs);
             const isSelected = selectedSeats.includes(seatId) || selectedSeats.includes(displayNumber);
 
             return (

@@ -1,16 +1,21 @@
 import { NextResponse } from 'next/server';
 import crypto from 'crypto';
-import { getAuthenticatedUser } from '@/lib/auth-server';
-import { enforceRateLimit } from '@/lib/rate-limiter';
+import { getAuthenticatedUser, HttpError } from '@/lib/auth-server';
+import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { DEFAULT_CURRENCY } from '@/lib/constants';
 import { lookupBookingByReference } from '@/lib/services/booking-service';
 
 export async function POST(req: Request) {
   try {
-    // 1. Rate limiting
-    enforceRateLimit(req, 'payhere_hash', 30, 60);
+    // 1. Distributed Rate limiting
+    await enforceSharedRateLimit(req, 'payhere_hash', 30, 60);
 
-    const body = await req.json();
+    let body: { orderId?: string; accessToken?: string };
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
     const { orderId, accessToken } = body;
 
     if (!orderId || typeof orderId !== 'string') {
@@ -76,6 +81,9 @@ export async function POST(req: Request) {
     });
 
   } catch (err: unknown) {
+    if (err instanceof HttpError) {
+      return NextResponse.json({ error: err.message }, { status: err.statusCode });
+    }
     const errorObj = err as { statusCode?: number; message?: string };
     const statusCode = errorObj.statusCode || 500;
     console.error("PayHere hash generation error:", errorObj);

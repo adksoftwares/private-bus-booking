@@ -102,6 +102,44 @@ function TicketPageInner() {
     };
   }, [bookingId, user?.uid, tokenFromUrl, authFetch]);
 
+  // Poll automatically while awaiting PayHere server-to-server IPN confirmation
+  useEffect(() => {
+    if (!bookingId || !booking || booking.status !== 'pending') return;
+
+    const localToken = typeof window !== 'undefined'
+      ? (tokenFromUrl || localStorage.getItem(`ticket_token_${bookingId}`) || '')
+      : '';
+    const verifiedPhone = typeof window !== 'undefined'
+      ? (sessionStorage.getItem(`verified_ticket_phone_${bookingId}`) || '')
+      : '';
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await authFetch('/api/bookings/lookup', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            reference: bookingId as string,
+            accessToken: localToken || undefined,
+            phone: verifiedPhone || undefined,
+            userId: user?.uid
+          })
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.booking) {
+            setBooking(data.booking);
+            if (data.trip) setTrip(data.trip);
+          }
+        }
+      } catch {
+        // retry next tick
+      }
+    }, 3000);
+
+    return () => clearInterval(interval);
+  }, [bookingId, booking, tokenFromUrl, user?.uid, authFetch]);
+
   const handlePhoneVerifySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const phone = verifyPhoneInput.trim();
@@ -568,10 +606,24 @@ function TicketPageInner() {
                 {t('eTicketPass')}
               </span>
 
-              {/* QR Code Container */}
-              <div className="bg-white p-3 rounded-2xl shadow-md border border-slate-200 mb-3.5 print:shadow-none print:border-slate-800">
-                <QRCodeSVG value={qrPayload} size={150} level="M" />
-              </div>
+              {/* QR Code Container (Only rendered once payment is confirmed via PayHere IPN) */}
+              {isConfirmed || isBoarded ? (
+                <div className="bg-white p-3 rounded-2xl shadow-md border border-slate-200 mb-3.5 print:shadow-none print:border-slate-800">
+                  <QRCodeSVG value={qrPayload} size={150} level="M" />
+                </div>
+              ) : (
+                <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 mb-3.5 text-center w-full">
+                  <Clock className="w-7 h-7 text-amber-600 mx-auto mb-1.5 animate-pulse" />
+                  <p className="text-xs font-black text-amber-900">
+                    {isCancelled ? 'Ticket Cancelled' : 'Awaiting Payment Verification'}
+                  </p>
+                  <p className="text-[11px] text-amber-700 mt-1">
+                    {isCancelled
+                      ? 'This ticket is no longer valid for travel.'
+                      : 'Confirming PayHere payment notification automatically...'}
+                  </p>
+                </div>
+              )}
 
               {/* 6-Digit C-Code & Booking Reference */}
               <div className="w-full space-y-2">

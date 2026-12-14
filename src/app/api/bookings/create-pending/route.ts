@@ -4,6 +4,7 @@ import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { createPendingBookingSchema } from '@/lib/validation/schemas';
 import { createPendingBooking } from '@/lib/services/booking-service';
 import { invalidateTripSeatsCache } from '@/app/api/seats/status/route';
+import { getVerifiedGuestSessionId } from '@/lib/guest-session';
 
 export async function POST(req: Request) {
   try {
@@ -14,8 +15,9 @@ export async function POST(req: Request) {
     const body = await req.json();
     const validatedData = createPendingBookingSchema.parse(body);
 
-    // 3. Authenticate caller server-side (anti-spoofing)
+    // 3. Authenticate caller server-side (anti-spoofing) + verify signed HttpOnly guest session
     const authenticatedUser = await getAuthenticatedUser(req);
+    const verifiedGuestId = authenticatedUser ? undefined : getVerifiedGuestSessionId(req) || undefined;
 
     // 4. Create pending booking via authoritative domain service
     const booking = await createPendingBooking({
@@ -23,7 +25,7 @@ export async function POST(req: Request) {
       selectedSeats: validatedData.selectedSeats,
       passengerDetails: validatedData.passengerDetails,
       authenticatedUser,
-      guestSessionId: validatedData.guestSessionId
+      guestSessionId: verifiedGuestId
     });
 
     invalidateTripSeatsCache(validatedData.tripId);

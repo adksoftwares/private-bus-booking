@@ -15,6 +15,11 @@ export async function POST(req: Request) {
 
     const authenticatedUser = await getAuthenticatedUser(req);
 
+    // Stricter brute-force throttle for unauthenticated phone-only lookups
+    if (phone && !accessToken && !authenticatedUser?.uid) {
+      await enforceSharedRateLimit(req, 'lookup-booking-phone', 8, 60);
+    }
+
     // 2. Delegate lookup and authorization to domain service
     const { booking, trip } = await lookupBookingByReference(
       targetRef,

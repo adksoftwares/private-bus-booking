@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getAuthenticatedUser } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
+import { getVerifiedGuestSessionId } from '@/lib/guest-session';
 
 // High-performance in-memory cache for trip seat statuses
 interface CachedTripSeats {
@@ -25,18 +26,13 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const tripId = searchParams.get('tripId');
-    const sessionId = searchParams.get('sessionId') || searchParams.get('userId');
 
     if (!tripId) {
       return NextResponse.json({ error: 'tripId is required' }, { status: 400 });
     }
 
-    let callerId = sessionId || null;
-    const authHeader = req.headers.get('authorization') || req.headers.get('Authorization');
-    if (authHeader && authHeader.startsWith('Bearer ')) {
-      const user = await getAuthenticatedUser(req);
-      if (user?.uid) callerId = user.uid;
-    }
+    const authUser = await getAuthenticatedUser(req);
+    const callerId = authUser?.uid || getVerifiedGuestSessionId(req) || null;
 
     const nowMs = Date.now();
     const cached = tripSeatsMemoryCache.get(tripId);

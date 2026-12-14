@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
 import { confirmBookingPayment } from '@/lib/services/booking-service';
 import { invalidateTripSeatsCache } from '@/app/api/seats/status/route';
+import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 
 export async function POST(req: Request) {
   try {
+    await enforceSharedRateLimit(req, 'payhere_ipn', 120, 60);
+
     // PayHere sends form-urlencoded or multipart/form-data via server-to-server IPN
     const contentType = (req.headers.get('content-type') || '').toLowerCase();
     if (

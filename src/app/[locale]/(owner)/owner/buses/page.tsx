@@ -123,7 +123,14 @@ export default function FleetPage() {
 
       await refreshRole();
       setShowRegModal(false);
-      setNotice({ type: 'success', message: 'Congratulations! Your account is now registered as a Bus Operator.' });
+      setNotice({
+        type: 'success',
+        message:
+          data.message ||
+          (data.pendingApproval
+            ? 'Application submitted! An administrator will approve your Bus Operator account shortly.'
+            : 'Your account is now registered as a Bus Operator.')
+      });
     } catch (err: unknown) {
       console.error("Failed to upgrade to owner:", err);
       const error = err as Error;

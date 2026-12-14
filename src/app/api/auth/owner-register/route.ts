@@ -7,86 +7,116 @@ import { Json } from '@/types/database';
 
 export async function POST(req: Request) {
   try {
-    // 1. Rate limiting & Server authentication
     await enforceSharedRateLimit(req, 'owner_register', 5, 60);
     const user = await requireAuth(req);
 
-    // 2. Strict Zod validation
-    const body = await req.json();
+    let body: unknown;
+    try {
+      body = await req.json();
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
+    }
+
     const parseResult = ownerRegisterSchema.safeParse(body);
     if (!parseResult.success) {
-      return NextResponse.json(
-        { error: formatZodError(parseResult.error) },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: formatZodError(parseResult.error) }, { status: 400 });
     }
 
     const { name, phone, nic, address } = parseResult.data;
     const supabase = getSupabaseAdminClient();
 
-    // 3. Register or update record in owners table
-    const { error: ownerError } = await supabase
+    // Check existing operator registration state
+    const { data: existingOwner } = await supabase
       .from('owners')
-      .upsert({
-        id: user.uid,
-        name: name.trim(),
-        email: user.email || null,
-        phone: phone.trim(),
-        nic: nic.trim().toUpperCase(),
-        address: address.trim(),
-        status: 'active',
-        registered_at: new Date().toISOString()
-      }, { onConflict: 'id' });
+      .select('id, status')
+      .eq('id', user.uid)
+      .maybeSingle();
 
-    if (ownerError) {
-      console.error("Owner register error:", ownerError);
-      const isRlsError = (ownerError as { code?: string })?.code === '42501';
-      const isPlaceholderKey = !process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY.includes('placeholder');
-      const errorMsg = isRlsError && isPlaceholderKey
-        ? 'Server configuration error: SUPABASE_SERVICE_ROLE_KEY is missing or placeholder in .env.local. Please copy your service_role secret key from Supabase Dashboard > Project Settings > API.'
-        : 'Failed to register operator account.';
-      return NextResponse.json({ error: errorMsg }, { status: 500 });
+    if (existingOwner?.status === 'suspended') {
+      return NextResponse.json(
+        { error: 'Your bus operator account is suspended. Please contact platform support.' },
+        { status: 403 }
+      );
     }
 
-    // 4. Update profiles role to Owner (unless user is already an Admin, preventing accidental role demotion)
-    const newRole = user.role === 'Admin' ? 'Admin' : 'Owner';
+    // Preserve 'active' if already Admin-approved; otherwise require Admin approval ('pending')
+    const nextOwnerStatus = existingOwner?.status === 'active' || user.role === 'Admin' ? 'active' : 'pending';
+
+    const { error: ownerError } = await supabase
+      .from('owners')
+      .upsert(
+        {
+          id: user.uid,
+          name: name.trim(),
+          email: user.email || null,
+          phone: phone.trim(),
+          nic: nic.trim().toUpperCase(),
+          address: address.trim(),
+          status: nextOwnerStatus,
+          registered_at: new Date().toISOString()
+        },
+        { onConflict: 'id' }
+      );
+
+    if (ownerError) {
+      console.error('Owner register error:', ownerError);
+      return NextResponse.json({ error: 'Failed to submit operator registration.' }, { status: 500 });
+    }
+
+    // NEVER promote profiles.role to 'Owner' until Admin approves (unless already active or Admin)
+    const targetProfileRole =
+      user.role === 'Admin'
+        ? 'Admin'
+        : nextOwnerStatus === 'active'
+        ? 'Owner'
+        : 'Passenger';
 
     await supabase
       .from('profiles')
-      .upsert({
-        id: user.uid,
-        name: name.trim(),
-        email: user.email || null,
-        phone: phone.trim(),
-        role: newRole,
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'id' });
+      .upsert(
+        {
+          id: user.uid,
+          name: name.trim(),
+          email: user.email || null,
+          phone: phone.trim(),
+          role: targetProfileRole,
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: 'id' }
+      );
 
-    // Invalidate server-side auth role cache so subsequent Owner API calls succeed immediately
     invalidateAuthUserCache(user.uid);
 
-    // 5. Audit Log
     try {
-      await supabase.from('audit_logs').insert([{
-        action: 'owner_registered',
-        resource_type: 'owner',
-        resource_id: user.uid,
-        actor_id: user.uid,
-        metadata: { name: name.trim(), nic: nic.trim().toUpperCase() } as unknown as Json,
-        created_at: new Date().toISOString()
-      }]);
+      await supabase.from('audit_logs').insert([
+        {
+          action: nextOwnerStatus === 'pending' ? 'owner_application_submitted' : 'owner_profile_updated',
+          resource_type: 'owner',
+          resource_id: user.uid,
+          actor_id: user.uid,
+          metadata: {
+            name: name.trim(),
+            nic: nic.trim().toUpperCase(),
+            status: nextOwnerStatus
+          } as unknown as Json,
+          created_at: new Date().toISOString()
+        }
+      ]);
     } catch (auditErr) {
-      console.warn("Non-critical: Audit log insert error:", auditErr);
+      console.warn('Non-critical: Audit log insert error:', auditErr);
     }
 
     return NextResponse.json({
       success: true,
-      message: 'Congratulations! Your account is now registered as a Bus Operator.'
+      pendingApproval: nextOwnerStatus === 'pending',
+      status: nextOwnerStatus,
+      message:
+        nextOwnerStatus === 'pending'
+          ? 'Application submitted! Your Bus Operator account is pending Super Admin verification before fleet access is enabled.'
+          : 'Your Bus Operator profile has been updated.'
     });
-
   } catch (error: unknown) {
     const err = error as { statusCode?: number; message?: string };
-    const status = err.statusCode || 500;
-    return NextResponse.json({ error: err.message || 'Unauthorized' }, { status });
+    return NextResponse.json({ error: err.message || 'Unauthorized' }, { status: err.statusCode || 500 });
   }
 }

@@ -182,7 +182,7 @@ export default function PaymentPage() {
       const notifyUrl = `${window.location.origin}/api/payhere/notify`;
 
       const paymentObj = {
-        sandbox: true,
+        sandbox: process.env.NEXT_PUBLIC_PAYHERE_SANDBOX === 'true',
         merchant_id: merchantId,
         return_url: returnUrl,
         cancel_url: window.location.href,
@@ -207,16 +207,10 @@ export default function PaymentPage() {
         window.payhere.onCompleted = async function onCompleted() {
           sessionStorage.removeItem('bookingDraft');
           try {
-            await authFetch('/api/payhere/confirm-payment', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                orderId: booking.id,
-                accessToken: rawToken || undefined
-              })
-            });
-          } catch (confirmErr) {
-            console.error('Client payment confirmation error:', confirmErr);
+            // Read-only poll while PayHere server-to-server IPN finalizes confirmation
+            await authFetch(`/api/payhere/confirm-payment?orderId=${encodeURIComponent(booking.id)}${rawToken ? `&accessToken=${encodeURIComponent(rawToken)}` : ''}`);
+          } catch {
+            // Non-blocking: ticket page continues polling until IPN confirms
           }
           router.push(`/ticket/${booking.id}${returnTokenQuery}`);
         };

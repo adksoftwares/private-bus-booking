@@ -305,16 +305,40 @@ export async function lookupBookingByReference(
     throw new HttpError(400, data?.message || 'Invalid booking lookup request.');
   }
 
-  const booking = data.booking as unknown as Booking;
-  const trip = data.trip as unknown as Trip;
+  const rpcPayload = data as unknown as { authMethod?: string; booking: Booking; trip: Trip };
+  const booking = rpcPayload.booking;
+  const trip = rpcPayload.trip;
+  const isPhoneOnly = rpcPayload.authMethod === 'phone_only';
 
-  // Data Minimization: Strip internal financial commissions and operator margins from passenger lookup
+  // Data Minimization: Always strip raw accessToken and internal operator margins
+  booking.accessToken = '';
   if (booking.fares) {
     booking.fares = {
       ticketAmount: booking.fares.ticketAmount,
       serviceFee: booking.fares.serviceFee,
       total: booking.fares.total || booking.totalAmount,
     };
+  }
+
+  // Defense-in-depth PII masking when verified solely by phone without strong token/account proof
+  if (isPhoneOnly) {
+    booking.cCode = undefined;
+    booking.userId = undefined;
+    booking.paymentId = undefined;
+    if (booking.passengerEmail && booking.passengerEmail.includes('@')) {
+      const [localPart, domain] = booking.passengerEmail.split('@');
+      booking.passengerEmail = `${localPart[0] || '*'}***@${domain}`;
+    }
+    if (booking.passengerPhone && booking.passengerPhone.length >= 6) {
+      booking.passengerPhone = `${booking.passengerPhone.slice(0, 3)}****${booking.passengerPhone.slice(-3)}`;
+    }
+    if (booking.passengerDetails) {
+      booking.passengerDetails = {
+        name: booking.passengerName,
+        phone: booking.passengerPhone,
+        email: booking.passengerEmail || '',
+      };
+    }
   }
 
   return { booking, trip };
@@ -474,19 +498,26 @@ export async function cancelBooking(
 export async function processPayHereNotification(params: PaymentNotificationParams) {
   const { merchantId, orderId, paymentId, payhereAmount, payhereCurrency, statusCode, md5sig } = params;
 
-  const expectedMerchantId = process.env.NEXT_PUBLIC_PAYHERE_MERCHANT_ID || '';
+  const expectedMerchantId = process.env.NEXT_PUBLIC_PAYHERE_MERCHANT_ID || process.env.PAYHERE_MERCHANT_ID || '';
   const merchantSecret = process.env.PAYHERE_SECRET || '';
+
+  if (!expectedMerchantId || !merchantSecret) {
+    throw new HttpError(500, 'PayHere payment configuration is incomplete.');
+  }
 
   if (merchantId !== expectedMerchantId) {
     throw new HttpError(400, 'Merchant ID mismatch');
   }
 
-  // PayHere signature verification
+  // Timing-safe normalized PayHere md5sig verification
+  const normalizedSig = (md5sig || '').trim().toUpperCase();
   const hashedSecret = crypto.createHash('md5').update(merchantSecret).digest('hex').toUpperCase();
   const hashString = `${merchantId}${orderId}${payhereAmount}${payhereCurrency}${statusCode}${hashedSecret}`;
   const localHash = crypto.createHash('md5').update(hashString).digest('hex').toUpperCase();
 
-  if (localHash !== md5sig) {
+  const localBuf = Buffer.from(localHash, 'utf8');
+  const sigBuf = Buffer.from(normalizedSig, 'utf8');
+  if (localBuf.length !== sigBuf.length || !crypto.timingSafeEqual(localBuf, sigBuf)) {
     throw new HttpError(400, 'Payment signature verification failed.');
   }
 

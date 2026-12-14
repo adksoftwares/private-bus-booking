@@ -37,5 +37,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/', '/(ta|en|si)/:path*']
+  matcher: ['/((?!api|_next|_vercel|.*\\..*).*)']
 };

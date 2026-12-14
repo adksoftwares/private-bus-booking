@@ -17,13 +17,14 @@ import {
   ArrowRight,
   AlertCircle
 } from 'lucide-react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 
 export default function PaymentPage() {
   const { user, authFetch } = useAuth();
   const router = useRouter();
   const searchParams = useSearchParams();
   const urlOrderId = searchParams.get('orderId');
+  const locale = useLocale();
   const t = useTranslations('payment');
 
   const [booking, setBooking] = useState<Booking | null>(null);
@@ -200,7 +201,7 @@ export default function PaymentPage() {
 
       // 2. Configure PayHere official checkout payload (use URL fragment so token never hits query logs)
       const returnTokenHash = rawToken ? `#token=${encodeURIComponent(rawToken)}` : '';
-      const returnUrl = `${window.location.origin}/ticket/${booking.id}${returnTokenHash}`;
+      const returnUrl = `${window.location.origin}/${locale}/ticket/${booking.id}${returnTokenHash}`;
       const notifyUrl = `${window.location.origin}/api/payhere/notify`;
 
       const paymentObj = {

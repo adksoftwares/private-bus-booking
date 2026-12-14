@@ -1,19 +1,22 @@
 import { NextResponse } from 'next/server';
 import { authorizeTripTracking, trackingError } from '@/lib/tracking-access';
+import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import type { Database } from '@/types/database';
 type Context = { params: Promise<{ tripId: string }> };
 
 export async function GET(req: Request, context: Context) {
   try {
+    await enforceSharedRateLimit(req, 'tracking_read', 60, 60);
     const { tripId } = await context.params;
     const { db, trip, access } = await authorizeTripTracking(req, tripId, 'view');
     const { data: session } = await db.from('trip_tracking_sessions')
       .select('status, started_at, ended_at, last_latitude, last_longitude, last_accuracy_m, last_speed_kmh, last_heading, last_seen_at')
       .eq('trip_id', tripId).maybeSingle();
-    const { data: points, error } = await db.from('trip_tracking_points')
+    const { data: recentPoints, error } = await db.from('trip_tracking_points')
       .select('latitude, longitude, accuracy_m, speed_kmh, heading, recorded_at')
-      .eq('trip_id', tripId).order('recorded_at', { ascending: true }).limit(5000);
+      .eq('trip_id', tripId).order('recorded_at', { ascending: false }).limit(1000);
     if (error) throw new Error('Unable to load GPS history.');
+    const points = (recentPoints || []).reverse();
     return NextResponse.json({
       trip: { id: trip.id, busId: trip.bus_id, departureDate: trip.departure_date, departureTime: trip.departure_time, arrivalTime: trip.arrival_time },
       session: session || { status: 'scheduled' }, points: points || [], viewerRole: access, refreshedAt: new Date().toISOString()
@@ -23,6 +26,7 @@ export async function GET(req: Request, context: Context) {
 
 export async function POST(req: Request, context: Context) {
   try {
+    await enforceSharedRateLimit(req, 'tracking_control', 20, 60);
     const { tripId } = await context.params;
     const { db, trip, user } = await authorizeTripTracking(req, tripId, 'control');
     const body = await req.json();

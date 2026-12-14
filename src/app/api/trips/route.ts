@@ -9,6 +9,7 @@ import { Json } from '@/types/database';
 
 export async function GET(req: Request) {
   try {
+    await enforceSharedRateLimit(req, 'trips_search', 60, 60);
     const { searchParams } = new URL(req.url);
     const requestedOwnerId = searchParams.get('ownerId');
     const date = searchParams.get('date');

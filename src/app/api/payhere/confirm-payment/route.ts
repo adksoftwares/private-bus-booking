@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthenticatedUser, HttpError } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { lookupBookingByReference } from '@/lib/services/booking-service';
+import { getVerifiedTicketTokenFromRequest } from '@/lib/ticket-cookie';
 
 /**
  * Read-only payment status verification endpoint.
@@ -16,7 +17,8 @@ async function checkVerifiedStatus(req: Request, orderId: string, accessToken?: 
   }
 
   const authUser = await getAuthenticatedUser(req);
-  const { booking } = await lookupBookingByReference(orderId, accessToken, authUser?.uid);
+  const resolvedToken = accessToken || getVerifiedTicketTokenFromRequest(req, orderId) || undefined;
+  const { booking } = await lookupBookingByReference(orderId, resolvedToken, authUser?.uid);
 
   const isVerified = booking.status === 'confirmed' || booking.status === 'boarded';
 
@@ -38,8 +40,7 @@ export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const orderId = searchParams.get('orderId')?.trim() || '';
-    const accessToken = searchParams.get('accessToken')?.trim() || undefined;
-    return await checkVerifiedStatus(req, orderId, accessToken);
+    return await checkVerifiedStatus(req, orderId);
   } catch (error: unknown) {
     if (error instanceof HttpError) {
       return NextResponse.json({ error: error.message }, { status: error.statusCode });

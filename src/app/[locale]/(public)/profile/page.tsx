@@ -1,17 +1,32 @@
 "use client";
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { useRouter } from '@/i18n/routing';
-import { User, Lock, Phone, Mail, ArrowLeft, ShieldCheck } from 'lucide-react';
+import { User, Lock, Phone, Mail, ArrowLeft, ShieldCheck, CheckCircle2, XCircle, Bus } from 'lucide-react';
+
+interface PendingCrewInvite {
+  id: string;
+  ownerId: string;
+  operatorName: string;
+  crewName: string;
+  phone: string;
+  role: 'Conductor' | 'Driver';
+  status: string;
+  createdAt: string;
+}
 
 export default function ProfilePage() {
-  const { user, authFetch } = useAuth();
+  const { user, authFetch, refreshRole } = useAuth();
   const router = useRouter();
   
   const [name, setName] = useState(user?.displayName || '');
   const [phone, setPhone] = useState('');
+  const [invites, setInvites] = useState<PendingCrewInvite[]>([]);
+  const [inviteMessage, setInviteMessage] = useState('');
+  const [inviteError, setInviteError] = useState('');
+  const [respondingInviteId, setRespondingInviteId] = useState<string | null>(null);
   
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -43,10 +58,50 @@ export default function ProfilePage() {
         console.error("Error loading user profile:", err);
       });
 
+    authFetch('/api/staff/invites')
+      .then(res => (res.ok ? res.json() : { invites: [] }))
+      .then(data => {
+        if (!isMounted) return;
+        if (Array.isArray(data.invites)) setInvites(data.invites);
+      })
+      .catch(() => {
+        // ignore invite fetch error
+      });
+
     return () => {
       isMounted = false;
     };
   }, [user, authFetch]);
+
+  const handleRespondInvite = useCallback(
+    async (inviteId: string, action: 'accept' | 'decline') => {
+      setRespondingInviteId(inviteId);
+      setInviteMessage('');
+      setInviteError('');
+      try {
+        const res = await authFetch('/api/staff/invites', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ inviteId, action })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Failed to respond to invitation');
+
+        setInvites((prev) => prev.filter((inv) => inv.id !== inviteId));
+        if (action === 'accept') {
+          await refreshRole();
+          setInviteMessage('Crew invitation accepted. Your account now has Conductor/Driver access.');
+        } else {
+          setInviteMessage('Crew invitation declined.');
+        }
+      } catch (err: unknown) {
+        setInviteError(err instanceof Error ? err.message : 'Unable to process invitation');
+      } finally {
+        setRespondingInviteId(null);
+      }
+    },
+    [authFetch, refreshRole]
+  );
 
   const handleUpdateProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -142,6 +197,67 @@ export default function ProfilePage() {
             <ShieldCheck className="w-3.5 h-3.5" /> Authenticated Account
           </span>
         </div>
+
+        {(invites.length > 0 || inviteMessage || inviteError) && (
+          <div className="bg-white p-6 rounded-3xl border border-amber-200 shadow-md space-y-4">
+            <div className="flex items-center gap-3 pb-3 border-b border-slate-100">
+              <div className="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                <Bus className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="text-lg font-black text-slate-800">Crew Invitations</h2>
+                <p className="text-xs text-slate-500">
+                  Accept only if you work with this bus operator and consent to Conductor/Driver role access
+                </p>
+              </div>
+            </div>
+
+            {inviteMessage && (
+              <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-xl text-xs sm:text-sm font-medium">
+                {inviteMessage}
+              </div>
+            )}
+            {inviteError && (
+              <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl text-xs sm:text-sm font-medium">
+                {inviteError}
+              </div>
+            )}
+
+            {invites.map((inv) => (
+              <div
+                key={inv.id}
+                className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200"
+              >
+                <div>
+                  <p className="text-sm font-black text-slate-800">{inv.operatorName}</p>
+                  <p className="text-xs text-slate-600 mt-0.5">
+                    Role: <span className="font-bold text-orange-700">{inv.role}</span> · Name: {inv.crewName}
+                  </p>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={respondingInviteId === inv.id}
+                    onClick={() => void handleRespondInvite(inv.id, 'accept')}
+                    className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    <span>Accept</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={respondingInviteId === inv.id}
+                    onClick={() => void handleRespondInvite(inv.id, 'decline')}
+                    className="px-3.5 py-2 rounded-xl border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    <XCircle className="w-3.5 h-3.5 text-red-500" />
+                    <span>Decline</span>
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Profile Card */}
         <div className="bg-white p-8 rounded-3xl border border-slate-200 shadow-md">

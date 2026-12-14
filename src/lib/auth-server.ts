@@ -304,22 +304,34 @@ export async function requireTripStaffAssignment(req: Request, tripId: string): 
     throw new HttpError(404, 'Trip schedule not found.');
   }
 
-  // Bus owner has authoritative access
+  // Bus owner has authoritative access ONLY if operator status is active
   if (trip.owner_id === user.uid) {
+    if (!user.isOwner) {
+      throw new HttpError(403, 'Operator account is pending approval or suspended.');
+    }
     return user;
   }
 
-  // Check staff_trip_assignments
+  // Check staff_trip_assignments AND require active staff status
   let assignment: { id: number; assigned_role: string } | null = null;
+  let staffActive = false;
   try {
     const supabase = getSupabaseAdminClient();
-    const { data } = await supabase
-      .from('staff_trip_assignments')
-      .select('id, assigned_role')
-      .eq('trip_id', tripId)
-      .eq('staff_id', user.uid)
-      .maybeSingle();
+    const [{ data }, { data: staffRow }] = await Promise.all([
+      supabase
+        .from('staff_trip_assignments')
+        .select('id, assigned_role')
+        .eq('trip_id', tripId)
+        .eq('staff_id', user.uid)
+        .maybeSingle(),
+      supabase
+        .from('staff')
+        .select('status')
+        .eq('id', user.uid)
+        .maybeSingle()
+    ]);
     assignment = data;
+    staffActive = staffRow?.status === 'active';
   } catch {
     const { getAuthenticatedRequestClient } = await import('@/lib/supabase/authenticated-client');
     const supabase = getAuthenticatedRequestClient(req);
@@ -330,10 +342,11 @@ export async function requireTripStaffAssignment(req: Request, tripId: string): 
       .eq('staff_id', user.uid)
       .maybeSingle();
     assignment = data;
+    staffActive = Boolean(data);
   }
 
-  if (!assignment) {
-    throw new HttpError(403, 'Access denied: You are not assigned to this trip schedule.');
+  if (!assignment || !staffActive) {
+    throw new HttpError(403, 'Access denied: Active crew assignment is required for this trip schedule.');
   }
 
   return user;

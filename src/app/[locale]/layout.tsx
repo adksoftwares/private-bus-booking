@@ -1,5 +1,6 @@
 import { NextIntlClientProvider } from 'next-intl';
 import { getMessages } from 'next-intl/server';
+import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { routing, Locale } from '@/i18n/routing';
 import { AuthProvider } from '@/hooks/useAuth';
@@ -16,6 +17,10 @@ export default async function LocaleLayout({
   if (!routing.locales.includes(locale as Locale)) {
     notFound();
   }
+
+  // Reading request headers triggers dynamic SSR so Next.js attaches per-request CSP nonces.
+  const requestHeaders = await headers();
+  void requestHeaders.get('x-nonce');
 
   const messages = await getMessages();
 

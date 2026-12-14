@@ -4,7 +4,7 @@ import Header from '@/components/shared/Header';
 import Footer from '@/components/shared/Footer';
 
 import { useEffect, useState } from 'react';
-import { useParams, useSearchParams } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { useAuth } from '@/hooks/useAuth';
 import { QRCodeSVG } from 'qrcode.react';
 import { useRouter, Link } from '@/i18n/routing';
@@ -31,10 +31,36 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
+function consumeTicketTokenFromUrlOrSession(bookingIdKey: string): string {
+  if (typeof window === 'undefined') return '';
+  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+  const hashToken = hashParams.get('token') || '';
+  const searchParams = new URLSearchParams(window.location.search);
+  const queryToken = searchParams.get('token') || '';
+  const extracted = hashToken || queryToken || '';
+
+  if (extracted) {
+    try {
+      sessionStorage.setItem(`ticket_token_${bookingIdKey}`, extracted);
+    } catch {
+      // ignore storage errors
+    }
+    searchParams.delete('token');
+    const cleanSearch = searchParams.toString();
+    const cleanUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}`;
+    window.history.replaceState(null, '', cleanUrl);
+    return extracted;
+  }
+
+  try {
+    return sessionStorage.getItem(`ticket_token_${bookingIdKey}`) || '';
+  } catch {
+    return '';
+  }
+}
+
 function TicketPageInner() {
   const { bookingId } = useParams();
-  const searchParams = useSearchParams();
-  const tokenFromUrl = searchParams.get('token');
   const { user, authFetch } = useAuth();
   const router = useRouter();
   const t = useTranslations('ticket');
@@ -57,9 +83,7 @@ function TicketPageInner() {
       return;
     }
 
-    const localToken = typeof window !== 'undefined' 
-      ? (tokenFromUrl || localStorage.getItem(`ticket_token_${bookingId}`) || '')
-      : '';
+    const localToken = consumeTicketTokenFromUrlOrSession(String(bookingId));
     const verifiedPhone = typeof window !== 'undefined'
       ? (sessionStorage.getItem(`verified_ticket_phone_${bookingId}`) || '')
       : '';
@@ -82,7 +106,11 @@ function TicketPageInner() {
           setTrip(data.trip);
           setNeedsPhoneVerification(false);
           if (data.booking.accessToken && typeof window !== 'undefined') {
-            localStorage.setItem(`ticket_token_${bookingId}`, data.booking.accessToken);
+            try {
+              sessionStorage.setItem(`ticket_token_${bookingId}`, data.booking.accessToken);
+            } catch {
+              // ignore storage errors
+            }
           }
         } else if (res.status === 403) {
           setNeedsPhoneVerification(true);
@@ -100,14 +128,14 @@ function TicketPageInner() {
     return () => {
       isMounted = false;
     };
-  }, [bookingId, user?.uid, tokenFromUrl, authFetch]);
+  }, [bookingId, user?.uid, authFetch]);
 
   // Poll automatically while awaiting PayHere server-to-server IPN confirmation
   useEffect(() => {
     if (!bookingId || !booking || booking.status !== 'pending') return;
 
     const localToken = typeof window !== 'undefined'
-      ? (tokenFromUrl || localStorage.getItem(`ticket_token_${bookingId}`) || '')
+      ? (sessionStorage.getItem(`ticket_token_${bookingId}`) || '')
       : '';
     const verifiedPhone = typeof window !== 'undefined'
       ? (sessionStorage.getItem(`verified_ticket_phone_${bookingId}`) || '')
@@ -138,7 +166,7 @@ function TicketPageInner() {
     }, 3000);
 
     return () => clearInterval(interval);
-  }, [bookingId, booking, tokenFromUrl, user?.uid, authFetch]);
+  }, [bookingId, booking, user?.uid, authFetch]);
 
   const handlePhoneVerifySubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -165,7 +193,11 @@ function TicketPageInner() {
         setTrip(data.trip);
         setNeedsPhoneVerification(false);
         if (data.booking.accessToken && typeof window !== 'undefined') {
-          localStorage.setItem(`ticket_token_${bookingId}`, data.booking.accessToken);
+          try {
+            sessionStorage.setItem(`ticket_token_${bookingId}`, data.booking.accessToken);
+          } catch {
+            // ignore storage errors
+          }
         }
       } else if (res.status === 403) {
         setNeedsPhoneVerification(true);
@@ -187,7 +219,7 @@ function TicketPageInner() {
     setLinkSuccessNotice('');
 
     try {
-      const token = booking.accessToken || (typeof window !== 'undefined' ? localStorage.getItem(`ticket_token_${booking.id}`) : '');
+      const token = booking.accessToken || (typeof window !== 'undefined' ? sessionStorage.getItem(`ticket_token_${booking.id}`) || '' : '');
       const res = await authFetch('/api/bookings/link-account', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

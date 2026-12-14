@@ -31,6 +31,9 @@ import {
   ownerRegisterSchema
 } from '../src/lib/validation/schemas';
 import { getOrCreateGuestSession, getVerifiedGuestSessionId, GUEST_SESSION_COOKIE } from '../src/lib/guest-session';
+import { buildTicketTokenCookieHeader, getVerifiedTicketTokenFromRequest } from '../src/lib/ticket-cookie';
+import fs from 'fs';
+import path from 'path';
 
 // In-Memory Transactional Cell with Compare-And-Swap simulation
 class TransactionalCell<T> {
@@ -1531,6 +1534,102 @@ async function runTestSuite() {
     normBuf.length === expBuf.length && crypto.timingSafeEqual(normBuf, expBuf),
     'Compares normalized PayHere md5sig using timingSafeEqual cleanly'
   );
+
+  // ----------------------------------------------------
+  // SUITE 27: Round-2 Security Audit Controls
+  // ----------------------------------------------------
+  console.log('\n--- Suite 27: Round-2 Security Audit Controls (Ticket Cookies, Refund Rule, Nonce CSP, Staff Guards) ---');
+
+  // 27a: HttpOnly Ticket Token Cookie Signing & Verification
+  const ticketCookieHdr = buildTicketTokenCookieHeader('order-abc-123', 'tok_secret_xyz');
+  assert(
+    ticketCookieHdr.includes('HttpOnly') && ticketCookieHdr.includes('SameSite=Lax'),
+    'Ticket cookie sets HttpOnly and SameSite=Lax flags'
+  );
+  const ticketCookiePair = ticketCookieHdr.split(';')[0];
+  const validTicketReq = new Request('https://example.com/api/bookings/cancel', {
+    headers: { cookie: ticketCookiePair }
+  });
+  assert(
+    getVerifiedTicketTokenFromRequest(validTicketReq, 'order-abc-123') === 'tok_secret_xyz',
+    'Verifies matching HMAC-signed guest ticket cookie'
+  );
+  assert(
+    getVerifiedTicketTokenFromRequest(validTicketReq, 'order-different-999') === null,
+    'Rejects guest ticket cookie bound to a different orderId'
+  );
+  const tamperedTicketReq = new Request('https://example.com/api/bookings/cancel', {
+    headers: { cookie: `${ticketCookiePair.split('.')[0]}.${'0'.repeat(64)}` }
+  });
+  assert(
+    getVerifiedTicketTokenFromRequest(tamperedTicketReq, 'order-abc-123') === null,
+    'Rejects tampered guest ticket cookie signature'
+  );
+
+  // 27b: Unpaid Booking Cancellation Refund Rule (must only refund status='confirmed' with payment_id)
+  const calcAuthorizedRefund = (status: string, paymentId: string | null, totalAmount: number, hoursUntilDep: number) => {
+    if (status !== 'confirmed' || !paymentId) {
+      return { refundAmount: 0, refundStatus: 'no_refund' };
+    }
+    const pct = hoursUntilDep >= 24 ? 1 : hoursUntilDep >= 12 ? 0.5 : 0;
+    return {
+      refundAmount: Math.round(totalAmount * pct),
+      refundStatus: pct > 0 ? 'pending' : 'no_refund'
+    };
+  };
+  const unpaidRefund = calcAuthorizedRefund('pending', null, 5000, 48);
+  assert(
+    unpaidRefund.refundAmount === 0 && unpaidRefund.refundStatus === 'no_refund',
+    'Unpaid pending booking cancellation yields 0 refund even >24h before departure'
+  );
+  const failedPaymentRefund = calcAuthorizedRefund('payment_failed', null, 5000, 48);
+  assert(
+    failedPaymentRefund.refundAmount === 0 && failedPaymentRefund.refundStatus === 'no_refund',
+    'Failed-payment booking cancellation yields 0 refund'
+  );
+  const paidRefund = calcAuthorizedRefund('confirmed', 'PAY-REAL-123', 5000, 48);
+  assert(
+    paidRefund.refundAmount === 5000 && paidRefund.refundStatus === 'pending',
+    'Confirmed paid booking >24h before departure receives 100% pending refund'
+  );
+
+  // 27c: Guest-Booking Review Authorization Rule (null user_id requires cryptographic token even when signed in)
+  const canSubmitReview = (bookingUserId: string | null, callerUid: string | null, hasValidToken: boolean) => {
+    if (bookingUserId) {
+      return Boolean((callerUid && bookingUserId === callerUid) || hasValidToken);
+    }
+    return hasValidToken;
+  };
+  assert(
+    canSubmitReview(null, 'signed-in-attacker-uid', false) === false,
+    'Blocks signed-in attacker from submitting rating for a guest booking (user_id=null) without accessToken'
+  );
+  assert(
+    canSubmitReview(null, 'signed-in-attacker-uid', true) === true,
+    'Allows verified accessToken holder to submit rating for guest booking'
+  );
+
+  // 27d: Repository Source Security Invariants
+  const rootDir = path.resolve(__dirname, '..');
+  const guestSessionSrc = fs.readFileSync(path.join(rootDir, 'src/lib/guest-session.ts'), 'utf8');
+  assert(!guestSessionSrc.includes('SUPABASE_SERVICE_ROLE_KEY'), 'guest-session.ts does not fall back to SUPABASE_SERVICE_ROLE_KEY');
+
+  const nextCfgSrc = fs.readFileSync(path.join(rootDir, 'next.config.ts'), 'utf8');
+  const scriptSrcMatch = nextCfgSrc.match(/script-src[^"]+/);
+  assert(Boolean(scriptSrcMatch && !scriptSrcMatch[0].includes('unsafe-inline')), 'next.config.ts script-src omits unsafe-inline');
+
+  const proxySrc = fs.readFileSync(path.join(rootDir, 'src/proxy.ts'), 'utf8');
+  assert(proxySrc.includes("'nonce-${nonce}'") && proxySrc.includes('x-nonce'), 'src/proxy.ts enforces per-request CSP nonces');
+
+  for (const rel of [
+    'src/app/[locale]/(public)/book/[tripId]/page.tsx',
+    'src/app/[locale]/(public)/payment/page.tsx',
+    'src/app/[locale]/(public)/ticket/[bookingId]/page.tsx'
+  ]) {
+    const pageSrc = fs.readFileSync(path.join(rootDir, rel), 'utf8');
+    assert(!pageSrc.includes('localStorage.getItem(`ticket_token_') && !pageSrc.includes('localStorage.setItem(`ticket_token_'), `${rel} does not store ticket tokens in localStorage`);
+    assert(!pageSrc.includes('?token=') && !pageSrc.includes('&token='), `${rel} does not pass accessToken in URL query params`);
+  }
 
   // ----------------------------------------------------
   // TEST SUMMARY

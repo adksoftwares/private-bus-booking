@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server';
 import { authorizeTripTracking, trackingError } from '@/lib/tracking-access';
+import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 type Context = { params: Promise<{ tripId: string }> };
 export async function POST(req: Request, context: Context) {
   try {
+    await enforceSharedRateLimit(req, 'tracking_gps_point', 60, 60);
     const { tripId } = await context.params;
     const { db, trip, user } = await authorizeTripTracking(req, tripId, 'location');
     const body = await req.json();

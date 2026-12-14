@@ -5,6 +5,7 @@ import { createPendingBookingSchema } from '@/lib/validation/schemas';
 import { createPendingBooking } from '@/lib/services/booking-service';
 import { invalidateTripSeatsCache } from '@/app/api/seats/status/route';
 import { getVerifiedGuestSessionId } from '@/lib/guest-session';
+import { buildTicketTokenCookieHeader } from '@/lib/ticket-cookie';
 
 export async function POST(req: Request) {
   try {
@@ -30,7 +31,7 @@ export async function POST(req: Request) {
 
     invalidateTripSeatsCache(validatedData.tripId);
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       success: true,
       orderId: booking.id,
       bookingReference: booking.bookingReference,
@@ -40,6 +41,12 @@ export async function POST(req: Request) {
       amount: booking.totalAmount,
       booking
     });
+
+    if (booking.accessToken) {
+      response.headers.append('Set-Cookie', buildTicketTokenCookieHeader(booking.id, booking.accessToken));
+    }
+
+    return response;
 
   } catch (error: unknown) {
     if (error instanceof HttpError) {

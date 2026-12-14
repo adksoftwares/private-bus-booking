@@ -4,6 +4,7 @@ import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { cancelBookingSchema } from '@/lib/validation/schemas';
 import { cancelBooking } from '@/lib/services/booking-service';
 import { invalidateTripSeatsCache } from '@/app/api/seats/status/route';
+import { getVerifiedTicketTokenFromRequest } from '@/lib/ticket-cookie';
 
 export async function POST(req: Request) {
   try {
@@ -13,13 +14,14 @@ export async function POST(req: Request) {
     const body = await req.json();
     const { bookingId, accessToken } = cancelBookingSchema.parse(body);
 
-    // 2. Identify caller (if signed in)
+    // 2. Identify caller (if signed in) and fallback to signed HttpOnly ticket cookie
     const user = await getAuthenticatedUser(req);
+    const resolvedToken = accessToken || getVerifiedTicketTokenFromRequest(req, bookingId) || undefined;
 
     // 3. Delegate to authoritative domain service
     // Enforces cryptographic accessToken OR verified authenticated user ownership
     // Rejects phone-only cancellation to prevent unauthorized ticket cancellations
-    const result = await cancelBooking(bookingId, user, accessToken);
+    const result = await cancelBooking(bookingId, user, resolvedToken);
 
     invalidateTripSeatsCache();
 

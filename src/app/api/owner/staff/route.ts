@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
-import { HttpError, logAudit, requireOwner } from '@/lib/auth-server';
+import { HttpError, invalidateAuthUserCache, logAudit, requireOwner } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { createStaffSchema, formatZodError, updateStaffSchema } from '@/lib/validation/schemas';
 import { Database } from '@/types/database';
@@ -22,8 +22,22 @@ export async function GET(req: Request) {
       query = query.eq('owner_id', targetOwnerId);
     }
 
-    const { data: staffRows, error } = await query;
+    let inviteQuery = admin
+      .from('staff_invites')
+      .select('id, owner_id, email, name, phone, role, status, created_at')
+      .eq('status', 'pending')
+      .order('created_at', { ascending: false });
+
+    if (!authUser.isAdmin || requestedOwnerId) {
+      inviteQuery = inviteQuery.eq('owner_id', targetOwnerId);
+    }
+
+    const [{ data: staffRows, error }, { data: inviteRows, error: inviteErr }] = await Promise.all([
+      query,
+      inviteQuery
+    ]);
     if (error) throw error;
+    if (inviteErr) throw inviteErr;
 
     const staffIds = (staffRows || []).map((s) => s.id);
     const emailMap = new Map<string, string | null>();
@@ -55,7 +69,21 @@ export async function GET(req: Request) {
       createdAt: row.created_at
     }));
 
-    return NextResponse.json({ staff }, { headers: { 'Cache-Control': 'private, no-store' } });
+    const pendingInvites = (inviteRows || []).map((inv) => ({
+      id: inv.id,
+      ownerId: inv.owner_id,
+      email: inv.email,
+      name: inv.name,
+      phone: inv.phone || '',
+      role: inv.role as 'Conductor' | 'Driver',
+      status: inv.status as 'pending',
+      createdAt: inv.created_at
+    }));
+
+    return NextResponse.json(
+      { staff, pendingInvites },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
   } catch (err: unknown) {
     const errorObj = err as { statusCode?: number; message?: string };
     return NextResponse.json(
@@ -139,20 +167,60 @@ export async function POST(req: Request) {
         );
       }
 
+      if (!existingStaff) {
+        // Require explicit consent via staff_invites before promoting/linking an existing user account.
+        const { data: inviteRow, error: inviteErr } = await admin
+          .from('staff_invites')
+          .upsert(
+            {
+              owner_id: targetOwnerId,
+              target_user_id: existingProfile.id,
+              email: normalizedEmail,
+              name,
+              phone: phone || existingProfile.phone || null,
+              role,
+              status: 'pending',
+              responded_at: null
+            },
+            { onConflict: 'owner_id,target_user_id' }
+          )
+          .select('id, owner_id, email, name, phone, role, status, created_at')
+          .single();
+
+        if (inviteErr || !inviteRow) throw inviteErr || new Error('Failed to create staff invite');
+
+        await logAudit(
+          'STAFF_INVITE_SENT',
+          'staff_invites',
+          inviteRow.id,
+          { ownerId: targetOwnerId, targetUserId: existingProfile.id, role, email: normalizedEmail },
+          authUser.uid,
+          authUser.role
+        );
+
+        return NextResponse.json(
+          {
+            inviteSent: true,
+            pendingConsent: true,
+            invite: {
+              id: inviteRow.id,
+              ownerId: inviteRow.owner_id,
+              email: inviteRow.email,
+              name: inviteRow.name,
+              phone: inviteRow.phone || '',
+              role: inviteRow.role,
+              status: inviteRow.status,
+              createdAt: inviteRow.created_at
+            },
+            message: `Invitation sent to ${normalizedEmail}. They must accept it from their Profile before gaining crew access.`
+          },
+          { status: 202 }
+        );
+      }
+
+      // Existing crew already on this owner's roster: update crew record only (never overwrite profiles).
       staffUserId = existingProfile.id;
       linkedExisting = true;
-
-      const { error: profileUpErr } = await admin
-        .from('profiles')
-        .update({
-          role: 'Conductor',
-          name: existingProfile.name || name,
-          phone: phone || existingProfile.phone,
-          updated_at: new Date().toISOString()
-        })
-        .eq('id', staffUserId);
-
-      if (profileUpErr) throw profileUpErr;
     } else {
       if (!password || password.length < 8) {
         return NextResponse.json(
@@ -292,14 +360,11 @@ export async function PATCH(req: Request) {
       if (updateErr) throw updateErr;
     }
 
-    if (name !== undefined || phone !== undefined) {
-      const profileUpdate: Database['public']['Tables']['profiles']['Update'] = {
-        updated_at: new Date().toISOString()
-      };
-      if (name !== undefined) profileUpdate.name = name;
-      if (phone !== undefined) profileUpdate.phone = phone;
-      await admin.from('profiles').update(profileUpdate).eq('id', id);
+    if (status === 'inactive') {
+      // Remove active trip assignments for deactivated crew so they retain no dispatch assignments.
+      await admin.from('staff_trip_assignments').delete().eq('staff_id', id);
     }
+    invalidateAuthUserCache(id);
 
     await logAudit(
       'STAFF_UPDATED',
@@ -366,6 +431,7 @@ export async function DELETE(req: Request) {
     }
 
     await logAudit('STAFF_REMOVED', 'staff', staffId, { ownerId: existing.owner_id }, authUser.uid, authUser.role);
+    invalidateAuthUserCache(staffId);
 
     return NextResponse.json({ success: true });
   } catch (err: unknown) {

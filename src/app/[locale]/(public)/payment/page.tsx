@@ -42,7 +42,28 @@ export default function PaymentPage() {
     const loadBooking = async () => {
       try {
         let orderId = urlOrderId;
-        let accessToken = searchParams.get('token') || '';
+        let accessToken = '';
+        if (typeof window !== 'undefined') {
+          const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+          const hashToken = hashParams.get('token') || '';
+          const queryToken = searchParams.get('token') || '';
+          accessToken = hashToken || queryToken || '';
+          if (hashToken || queryToken) {
+            try {
+              if (orderId) sessionStorage.setItem(`ticket_token_${orderId}`, accessToken);
+            } catch {
+              // ignore storage errors
+            }
+            const nextParams = new URLSearchParams(window.location.search);
+            nextParams.delete('token');
+            const cleanSearch = nextParams.toString();
+            const cleanUrl = `${window.location.pathname}${cleanSearch ? `?${cleanSearch}` : ''}`;
+            window.history.replaceState(null, '', cleanUrl);
+          }
+          if (!accessToken && orderId) {
+            accessToken = sessionStorage.getItem(`ticket_token_${orderId}`) || '';
+          }
+        }
         const savedDraft = typeof window !== 'undefined' ? sessionStorage.getItem('bookingDraft') : null;
         let draftObj: {
           orderId?: string;
@@ -142,11 +163,12 @@ export default function PaymentPage() {
     setError('');
 
     try {
-      let rawToken = booking.accessToken || searchParams.get('token') || '';
+      let rawToken = booking.accessToken || '';
       if (!rawToken && typeof window !== 'undefined') {
-        rawToken = localStorage.getItem(`ticket_token_${booking.id}`) || '';
+        const hashToken = new URLSearchParams(window.location.hash.replace(/^#/, '')).get('token') || '';
+        rawToken = hashToken || sessionStorage.getItem(`ticket_token_${booking.id}`) || '';
         if (!rawToken && booking.bookingReference) {
-          rawToken = localStorage.getItem(`ticket_token_${booking.bookingReference}`) || '';
+          rawToken = sessionStorage.getItem(`ticket_token_${booking.bookingReference}`) || '';
         }
         if (!rawToken) {
           try {
@@ -176,9 +198,9 @@ export default function PaymentPage() {
       const hashData = await response.json();
       const { hash, merchantId, formattedAmount, currency } = hashData;
 
-      // 2. Configure PayHere official checkout payload
-      const returnTokenQuery = rawToken ? `?token=${rawToken}` : '';
-      const returnUrl = `${window.location.origin}/ticket/${booking.id}${returnTokenQuery}`;
+      // 2. Configure PayHere official checkout payload (use URL fragment so token never hits query logs)
+      const returnTokenHash = rawToken ? `#token=${encodeURIComponent(rawToken)}` : '';
+      const returnUrl = `${window.location.origin}/ticket/${booking.id}${returnTokenHash}`;
       const notifyUrl = `${window.location.origin}/api/payhere/notify`;
 
       const paymentObj = {
@@ -208,11 +230,18 @@ export default function PaymentPage() {
           sessionStorage.removeItem('bookingDraft');
           try {
             // Read-only poll while PayHere server-to-server IPN finalizes confirmation
-            await authFetch(`/api/payhere/confirm-payment?orderId=${encodeURIComponent(booking.id)}${rawToken ? `&accessToken=${encodeURIComponent(rawToken)}` : ''}`);
+            await authFetch('/api/payhere/confirm-payment', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                orderId: booking.id,
+                accessToken: rawToken || undefined
+              })
+            });
           } catch {
             // Non-blocking: ticket page continues polling until IPN confirms
           }
-          router.push(`/ticket/${booking.id}${returnTokenQuery}`);
+          router.push(`/ticket/${booking.id}${returnTokenHash}`);
         };
 
         window.payhere.onDismissed = function onDismissed() {

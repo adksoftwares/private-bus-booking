@@ -71,21 +71,28 @@ export async function POST(req: Request) {
       }, { status: 404 });
     }
 
-    // 4b. Enforce Conductor Trip Assignment Isolation
-    // Only Admin, the bus owner, or an assigned staff member can verify/board passengers
+    // 4b. Enforce Conductor Trip Assignment Isolation + Active Staff Verification
+    // Only Admin, active bus owner, or an active assigned staff member can verify/board passengers
     if (!staffUser.isAdmin && booking.owner_id !== staffUser.uid) {
-      const { data: assignment } = await supabase
-        .from('staff_trip_assignments')
-        .select('id')
-        .eq('trip_id', booking.trip_id)
-        .eq('staff_id', staffUser.uid)
-        .maybeSingle();
+      const [{ data: assignment }, { data: staffRow }] = await Promise.all([
+        supabase
+          .from('staff_trip_assignments')
+          .select('id')
+          .eq('trip_id', booking.trip_id)
+          .eq('staff_id', staffUser.uid)
+          .maybeSingle(),
+        supabase
+          .from('staff')
+          .select('status')
+          .eq('id', staffUser.uid)
+          .maybeSingle()
+      ]);
 
-      if (!assignment) {
+      if (!assignment || staffRow?.status !== 'active') {
         return NextResponse.json({
           valid: false,
           reason: 'UNAUTHORIZED_STAFF',
-          message: 'Access Denied — You are not assigned as conductor/staff for this trip schedule.'
+          message: 'Access Denied — Active conductor/staff assignment is required for this trip schedule.'
         }, { status: 403 });
       }
     }

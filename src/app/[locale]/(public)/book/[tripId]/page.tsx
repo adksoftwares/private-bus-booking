@@ -164,15 +164,20 @@ export default function BookingPage() {
         tripSnapshot: trip
       }));
 
-      // Cache guest ticket access token locally for device re-access
+      // Store guest ticket access token in sessionStorage only (HttpOnly cookie carries persistent verification)
       if (typeof window !== 'undefined' && data.accessToken) {
-        localStorage.setItem(`ticket_token_${data.orderId}`, data.accessToken);
-        if (data.bookingReference) {
-          localStorage.setItem(`ticket_token_${data.bookingReference}`, data.accessToken);
+        try {
+          sessionStorage.setItem(`ticket_token_${data.orderId}`, data.accessToken);
+          if (data.bookingReference) {
+            sessionStorage.setItem(`ticket_token_${data.bookingReference}`, data.accessToken);
+          }
+        } catch {
+          // ignore storage errors
         }
       }
 
-      router.push(`/payment?orderId=${data.orderId}&token=${data.accessToken || ''}`);
+      const tokenHash = data.accessToken ? `#token=${encodeURIComponent(data.accessToken)}` : '';
+      router.push(`/payment?orderId=${encodeURIComponent(data.orderId)}${tokenHash}`);
     } catch (err: unknown) {
       console.error("Booking error:", err);
       const message = err instanceof Error ? err.message : 'Failed to initiate booking reservation. Please try again.';

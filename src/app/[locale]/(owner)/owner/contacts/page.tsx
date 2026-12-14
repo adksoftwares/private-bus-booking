@@ -26,6 +26,16 @@ interface StaffAccount {
   assignedTripsCount: number;
 }
 
+interface PendingStaffInvite {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  role: 'Conductor' | 'Driver';
+  status: 'pending';
+  createdAt: string;
+}
+
 interface QuickContact {
   id: string;
   name: string;
@@ -40,6 +50,7 @@ export default function OwnerContactsAndCrewPage() {
 
   const [activeTab, setActiveTab] = useState<'crew' | 'directory'>('crew');
   const [staff, setStaff] = useState<StaffAccount[]>([]);
+  const [pendingInvites, setPendingInvites] = useState<PendingStaffInvite[]>([]);
   const [contacts, setContacts] = useState<QuickContact[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -69,7 +80,10 @@ export default function OwnerContactsAndCrewPage() {
         authFetch('/api/owner/contacts')
       ]);
       const [staffJson, contactJson] = await Promise.all([staffRes.json(), contactRes.json()]);
-      if (staffRes.ok) setStaff(staffJson.staff || []);
+      if (staffRes.ok) {
+        setStaff(staffJson.staff || []);
+        setPendingInvites(staffJson.pendingInvites || []);
+      }
       if (contactRes.ok) setContacts(contactJson.contacts || []);
     } catch (err: unknown) {
       setNotice({
@@ -105,9 +119,11 @@ export default function OwnerContactsAndCrewPage() {
 
       setNotice({
         type: 'success',
-        message: data.linkedExisting
-          ? `${crewForm.name} linked and upgraded to ${crewForm.role}.`
-          : `Crew login created for ${crewForm.name} (${crewForm.email}).`
+        message: data.inviteSent
+          ? data.message || `Invitation sent to ${crewForm.email}. Waiting for their approval in Profile.`
+          : data.linkedExisting
+            ? `${crewForm.name} updated on your crew roster.`
+            : `Crew login created for ${crewForm.name} (${crewForm.email}).`
       });
       setCrewForm({ name: '', email: '', phone: '', password: '', role: 'Conductor' });
       await loadAll();
@@ -345,6 +361,31 @@ export default function OwnerContactsAndCrewPage() {
 
           {/* Staff Roster List */}
           <div className="lg:col-span-7 space-y-3">
+            {pendingInvites.length > 0 && (
+              <div className="bg-amber-50/90 border border-amber-200 rounded-2xl p-4 space-y-2.5">
+                <p className="text-xs font-black uppercase tracking-wider text-amber-800">
+                  Pending Crew Invitations ({pendingInvites.length})
+                </p>
+                {pendingInvites.map((inv) => (
+                  <div
+                    key={inv.id}
+                    className="bg-white rounded-xl border border-amber-200/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                  >
+                    <div>
+                      <span className="font-black text-[#0f1b2d] mr-2">{inv.name}</span>
+                      <span className="text-slate-500">{inv.email}</span>
+                      <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-bold text-[10px]">
+                        {inv.role}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-bold text-amber-700">
+                      Awaiting consent in user Profile
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {staff.length === 0 ? (
               <div className="bg-white rounded-3xl border border-dashed border-slate-300 p-10 text-center">
                 <ShieldCheck className="w-10 h-10 text-slate-300 mx-auto mb-2" />

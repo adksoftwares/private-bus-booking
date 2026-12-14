@@ -1,8 +1,11 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedUser } from '@/lib/auth-server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
+import { enforceSharedRateLimit } from '@/lib/rate-limiter';
+
 export async function GET(req: Request) {
   try {
+    await enforceSharedRateLimit(req, 'tracking_fleet', 30, 60);
     const user = await getAuthenticatedUser(req);
     if (!user) return NextResponse.json({error:'Sign in required.'},{status:401});
     if (!['Admin','Owner'].includes(user.role)) return NextResponse.json({error:'Owner or Admin access required.'},{status:403});

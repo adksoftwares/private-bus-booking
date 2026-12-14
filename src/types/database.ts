@@ -692,6 +692,45 @@ export interface Database {
         };
         Relationships: [];
       };
+      staff_invites: {
+        Row: {
+          id: string;
+          owner_id: string;
+          target_user_id: string;
+          email: string;
+          name: string;
+          phone: string | null;
+          role: string;
+          status: string;
+          created_at: string;
+          responded_at: string | null;
+        };
+        Insert: {
+          id?: string;
+          owner_id: string;
+          target_user_id: string;
+          email: string;
+          name: string;
+          phone?: string | null;
+          role: string;
+          status?: string;
+          created_at?: string;
+          responded_at?: string | null;
+        };
+        Update: {
+          id?: string;
+          owner_id?: string;
+          target_user_id?: string;
+          email?: string;
+          name?: string;
+          phone?: string | null;
+          role?: string;
+          status?: string;
+          created_at?: string;
+          responded_at?: string | null;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {

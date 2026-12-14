@@ -4,6 +4,7 @@ import { getAuthenticatedUser, HttpError } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { DEFAULT_CURRENCY } from '@/lib/constants';
 import { lookupBookingByReference } from '@/lib/services/booking-service';
+import { getVerifiedTicketTokenFromRequest } from '@/lib/ticket-cookie';
 
 export async function POST(req: Request) {
   try {
@@ -34,13 +35,14 @@ export async function POST(req: Request) {
       );
     }
 
-    // 3. Authenticate caller server-side
+    // 3. Authenticate caller server-side & fallback to HttpOnly ticket cookie
     const authUser = await getAuthenticatedUser(req);
+    const resolvedToken = accessToken || getVerifiedTicketTokenFromRequest(req, orderId) || undefined;
 
     // 4. Fetch authoritative booking and verify authorization via secure atomic lookup
     let booking;
     try {
-      const result = await lookupBookingByReference(orderId, accessToken, authUser?.uid);
+      const result = await lookupBookingByReference(orderId, resolvedToken, authUser?.uid);
       booking = result.booking;
     } catch (lookupErr: unknown) {
       const err = lookupErr as { statusCode?: number; message?: string };

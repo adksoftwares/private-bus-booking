@@ -3,6 +3,7 @@ import { requireAuth, HttpError } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { linkAccountSchema, formatZodError } from '@/lib/validation/schemas';
 import { linkGuestBookingToAccount } from '@/lib/services/booking-service';
+import { getVerifiedTicketTokenFromRequest } from '@/lib/ticket-cookie';
 
 export async function POST(req: Request) {
   try {
@@ -23,11 +24,12 @@ export async function POST(req: Request) {
     }
 
     const { reference, accessToken, phone } = parseResult.data;
+    const resolvedToken = accessToken || getVerifiedTicketTokenFromRequest(req, reference) || undefined;
 
     // 4. Delegate to domain service
     const result = await linkGuestBookingToAccount(
       reference,
-      accessToken,
+      resolvedToken,
       phone,
       authenticatedUser.uid
     );

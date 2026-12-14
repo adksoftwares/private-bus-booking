@@ -5,7 +5,7 @@ const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
 const contentSecurityPolicy = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' https://www.payhere.lk https://sandbox.payhere.lk",
+  "script-src 'self' https://www.payhere.lk https://sandbox.payhere.lk",
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "img-src 'self' data: blob: https://*.tile.openstreetmap.org https://*.openstreetmap.org https://www.payhere.lk https://sandbox.payhere.lk https://*.supabase.co",

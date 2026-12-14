@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { requireOwner } from '@/lib/auth-server';
+import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { BookingFares } from '@/types/booking';
 
 export async function GET(req: Request) {
   try {
+    await enforceSharedRateLimit(req, 'owner_overview_read', 30, 60);
     const authUser = await requireOwner(req);
     const { searchParams } = new URL(req.url);
     const requestedOwnerId = searchParams.get('ownerId');

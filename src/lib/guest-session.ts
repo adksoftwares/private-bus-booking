@@ -6,10 +6,7 @@ const GUEST_ID_REGEX = /^gst_[a-f0-9]{24,64}$/;
 const GUEST_TTL_SECONDS = 86400; // 24 hours
 
 function getHmacKey(): Buffer {
-  const rawSecret =
-    process.env.GUEST_SESSION_SECRET ||
-    process.env.PAYHERE_SECRET ||
-    '';
+  const rawSecret = process.env.GUEST_SESSION_SECRET || '';
 
   if (!rawSecret || rawSecret.includes('placeholder')) {
     if (process.env.NODE_ENV === 'production') {

@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { useRouter, Link } from '@/i18n/routing';
 import { useSearchParams } from 'next/navigation';
+import { sanitizeRedirectPath } from '@/lib/url-safety';
 import { Bus, Lock, Mail, Eye, EyeOff, Sparkles, ArrowRight } from 'lucide-react';
 
 export default function LoginPage() {
@@ -14,7 +15,7 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectUrl = searchParams.get('redirect') || '/';
+  const redirectUrl = sanitizeRedirectPath(searchParams.get('redirect'));
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();

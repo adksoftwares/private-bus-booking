@@ -32,6 +32,8 @@ import {
 } from '../src/lib/validation/schemas';
 import { getOrCreateGuestSession, getVerifiedGuestSessionId, GUEST_SESSION_COOKIE } from '../src/lib/guest-session';
 import { buildTicketTokenCookieHeader, getVerifiedTicketTokenFromRequest } from '../src/lib/ticket-cookie';
+import { sanitizeRedirectPath } from '../src/lib/url-safety';
+import { getClientIp } from '../src/lib/rate-limiter';
 import fs from 'fs';
 import path from 'path';
 
@@ -1629,6 +1631,53 @@ async function runTestSuite() {
     const pageSrc = fs.readFileSync(path.join(rootDir, rel), 'utf8');
     assert(!pageSrc.includes('localStorage.getItem(`ticket_token_') && !pageSrc.includes('localStorage.setItem(`ticket_token_'), `${rel} does not store ticket tokens in localStorage`);
     assert(!pageSrc.includes('?token=') && !pageSrc.includes('&token='), `${rel} does not pass accessToken in URL query params`);
+  }
+
+  // ----------------------------------------------------
+  // SUITE 28: Round-3 Security Audit Controls (Anti-Hoard, Chargeback, IP Spoofing, Open Redirect, Oracle)
+  // ----------------------------------------------------
+  console.log('\n--- Suite 28: Round-3 Security Audit Controls ---');
+
+  // 28a: Open Redirect Sanitization
+  assert(sanitizeRedirectPath('https://evil.com') === '/', 'Rejects absolute https:// open redirect');
+  assert(sanitizeRedirectPath('//evil.com') === '/', 'Rejects protocol-relative // open redirect');
+  assert(sanitizeRedirectPath('/\\evil.com') === '/', 'Rejects backslash /\\ open redirect');
+  assert(sanitizeRedirectPath('javascript:alert(1)') === '/', 'Rejects javascript: URI');
+  assert(sanitizeRedirectPath('/en/book/TRIP-123?date=2026-12-20#seats') === '/en/book/TRIP-123?date=2026-12-20#seats', 'Allows safe same-origin relative path');
+
+  // 28b: Rate-limiter X-Real-IP Spoofing Defense
+  const prevTrust = process.env.TRUST_PROXY_HEADERS;
+  const prevVercel = process.env.VERCEL;
+  delete process.env.TRUST_PROXY_HEADERS;
+  delete process.env.VERCEL;
+  const spoofReq = new Request('https://example.com/api/seats/lock', {
+    headers: { 'x-real-ip': '203.0.113.99', 'x-forwarded-for': '203.0.113.88' }
+  });
+  assert(getClientIp(spoofReq) === 'unknown', 'Ignores untrusted X-Real-IP and X-Forwarded-For headers when proxy trust is disabled');
+  process.env.TRUST_PROXY_HEADERS = 'true';
+  assert(getClientIp(spoofReq) === '203.0.113.99', 'Accepts proxy IP only when TRUST_PROXY_HEADERS=true');
+  if (prevTrust === undefined) delete process.env.TRUST_PROXY_HEADERS; else process.env.TRUST_PROXY_HEADERS = prevTrust;
+  if (prevVercel === undefined) delete process.env.VERCEL; else process.env.VERCEL = prevVercel;
+
+  // 28c: Source Invariants (Key Isolation, Fail-Closed Auth, Safe Registration, Read Rate Limits)
+  const ticketCookieSrc = fs.readFileSync(path.join(rootDir, 'src/lib/ticket-cookie.ts'), 'utf8');
+  assert(!guestSessionSrc.includes('PAYHERE_SECRET') && !ticketCookieSrc.includes('PAYHERE_SECRET'), 'guest-session.ts & ticket-cookie.ts never fall back to PAYHERE_SECRET');
+
+  const authServerSrc = fs.readFileSync(path.join(rootDir, 'src/lib/auth-server.ts'), 'utf8');
+  assert(!authServerSrc.includes('staffActive = Boolean(data)'), 'requireTripStaffAssignment fails closed instead of assuming active staff on fallback');
+
+  const registerSrc = fs.readFileSync(path.join(rootDir, 'src/app/[locale]/(public)/register/page.tsx'), 'utf8');
+  assert(!registerSrc.includes("from('profiles').upsert"), 'register/page.tsx does not upsert public.profiles from browser');
+
+  for (const rel of [
+    'src/app/api/trips/[tripId]/route.ts',
+    'src/app/api/trips/[tripId]/manifest/route.ts',
+    'src/app/api/locations/route.ts',
+    'src/app/api/admin/overview/route.ts',
+    'src/app/api/owner/overview/route.ts'
+  ]) {
+    const apiSrc = fs.readFileSync(path.join(rootDir, rel), 'utf8');
+    assert(apiSrc.includes('enforceSharedRateLimit'), `${rel} enforces distributed rate limiting`);
   }
 
   // ----------------------------------------------------

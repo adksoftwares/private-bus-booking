@@ -1,6 +1,6 @@
 import { RouteSnapshot, BusSnapshot } from './trip';
 
-export type BookingStatus = 'pending' | 'confirmed' | 'payment_failed' | 'cancelled' | 'boarded';
+export type BookingStatus = 'pending' | 'confirmed' | 'payment_failed' | 'cancelled' | 'boarded' | 'disputed';
 export type BookingType = 'guest' | 'account';
 
 export interface PassengerDetails {

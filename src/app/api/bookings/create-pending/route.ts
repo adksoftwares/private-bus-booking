@@ -6,19 +6,24 @@ import { createPendingBooking } from '@/lib/services/booking-service';
 import { invalidateTripSeatsCache } from '@/app/api/seats/status/route';
 import { getVerifiedGuestSessionId } from '@/lib/guest-session';
 import { buildTicketTokenCookieHeader } from '@/lib/ticket-cookie';
+import { enforcePendingReservationQuota, verifyTurnstileIfConfigured } from '@/lib/anti-hoard';
 
 export async function POST(req: Request) {
   try {
-    // 1. Abuse & Brute-Force Rate Limiting
-    await enforceSharedRateLimit(req, 'create-pending', 20, 60);
+    // 1. Abuse & Inventory-Hoarding Rate Limiting
+    await enforceSharedRateLimit(req, 'create-pending', 8, 60);
+    await enforceSharedRateLimit(req, 'create-pending-ip', 10, 600);
 
-    // 2. Validate input schema
+    // 2. Validate input schema & optional Turnstile verification
     const body = await req.json();
+    await verifyTurnstileIfConfigured(req, (body as { turnstileToken?: unknown })?.turnstileToken);
     const validatedData = createPendingBookingSchema.parse(body);
 
     // 3. Authenticate caller server-side (anti-spoofing) + verify signed HttpOnly guest session
     const authenticatedUser = await getAuthenticatedUser(req);
     const verifiedGuestId = authenticatedUser ? undefined : getVerifiedGuestSessionId(req) || undefined;
+
+    await enforcePendingReservationQuota(authenticatedUser?.uid, verifiedGuestId);
 
     // 4. Create pending booking via authoritative domain service
     const booking = await createPendingBooking({

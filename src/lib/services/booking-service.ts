@@ -296,11 +296,11 @@ export async function lookupBookingByReference(
   }
 
   if (!data || !data.success) {
-    if (data?.reason === 'not_found') {
-      throw new HttpError(404, data.message || `Booking #${cleanRef} was not found.`);
-    }
-    if (data?.reason === 'auth_required') {
-      throw new HttpError(403, data.message || 'Access verification required. Please verify with the passenger phone number or access token.');
+    if (data?.reason === 'not_found' || data?.reason === 'auth_required') {
+      throw new HttpError(
+        403,
+        data?.message || 'Booking not found or access verification required. Please check the passenger phone number or access token.'
+      );
     }
     throw new HttpError(400, data?.message || 'Invalid booking lookup request.');
   }

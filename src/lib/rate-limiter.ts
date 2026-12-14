@@ -4,14 +4,25 @@ interface RateLimitRecord { count: number; resetAt: number }
 const localStore = new Map<string, RateLimitRecord>();
 const legacyStore = new Map<string, RateLimitRecord>();
 
-function getClientIp(req: Request): string {
+export function getClientIp(req: Request): string {
+  const isTrustedProxy =
+    process.env.TRUST_PROXY_HEADERS === 'true' ||
+    process.env.VERCEL === '1';
+
+  if (!isTrustedProxy) {
+    return 'unknown';
+  }
+
+  const vercelIp = req.headers.get('x-vercel-forwarded-for')?.split(',')[0]?.trim();
+  if (vercelIp) return vercelIp.slice(0, 128);
+
   const realIp = req.headers.get('x-real-ip')?.trim();
   if (realIp) return realIp.slice(0, 128);
-  if (process.env.TRUST_PROXY_HEADERS === 'true') {
-    const forwarded = req.headers.get('x-forwarded-for');
-    const first = forwarded?.split(',')[0]?.trim();
-    if (first) return first.slice(0, 128);
-  }
+
+  const forwarded = req.headers.get('x-forwarded-for');
+  const first = forwarded?.split(',')[0]?.trim();
+  if (first) return first.slice(0, 128);
+
   return 'unknown';
 }
 

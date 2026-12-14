@@ -1,10 +1,12 @@
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { requireTripStaffAssignment } from '@/lib/auth-server';
+import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { BusSnapshot, RouteSnapshot } from '@/types/trip';
 
 export async function GET(req: Request, { params }: { params: Promise<{ tripId: string }> }) {
   try {
+    await enforceSharedRateLimit(req, 'trip_manifest_read', 30, 60);
     const { tripId } = await params;
     await requireTripStaffAssignment(req, tripId);
 

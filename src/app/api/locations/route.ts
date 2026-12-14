@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { HttpError } from '@/lib/auth-server';
+import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { 
   SRI_LANKA_BUS_STANDS, 
   SRI_LANKA_PROVINCES, 
@@ -8,6 +10,7 @@ import {
 
 export async function GET(request: Request) {
   try {
+    await enforceSharedRateLimit(request, 'locations_read', 60, 60);
     const { searchParams } = new URL(request.url);
     const query = searchParams.get('q');
     const district = searchParams.get('district');
@@ -41,6 +44,9 @@ export async function GET(request: Request) {
       busStands: results
     });
   } catch (err: unknown) {
+    if (err instanceof HttpError) {
+      return NextResponse.json({ error: err.message }, { status: err.statusCode });
+    }
     console.error("Locations API error:", err);
     return NextResponse.json({ error: "Failed to fetch locations" }, { status: 500 });
   }

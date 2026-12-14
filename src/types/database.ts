@@ -7,7 +7,7 @@ export type Json =
   | Json[];
 
 export type UserRole = 'Passenger' | 'Owner' | 'Conductor' | 'Admin';
-export type BookingStatus = 'pending' | 'confirmed' | 'payment_failed' | 'cancelled' | 'boarded';
+export type BookingStatus = 'pending' | 'confirmed' | 'payment_failed' | 'cancelled' | 'boarded' | 'disputed';
 export type BookingType = 'guest' | 'account';
 export type SeatLockStatus = 'locked' | 'booked';
 

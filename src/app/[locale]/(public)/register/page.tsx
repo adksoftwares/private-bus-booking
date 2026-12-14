@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { supabase } from '@/lib/supabase/client';
 import { useRouter, Link } from '@/i18n/routing';
 import { useSearchParams } from 'next/navigation';
+import { sanitizeRedirectPath } from '@/lib/url-safety';
 import { Bus, Lock, Mail, User as UserIcon, Eye, EyeOff, Sparkles, ArrowRight, ShieldCheck } from 'lucide-react';
 
 export default function RegisterPage() {
@@ -15,7 +16,7 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
-  const redirectUrl = searchParams.get('redirect') || '/';
+  const redirectUrl = sanitizeRedirectPath(searchParams.get('redirect'));
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -47,16 +48,8 @@ export default function RegisterPage() {
         return;
       }
 
-      // 2. Persist default Passenger profile in profiles table
-      if (data.user) {
-        await supabase.from('profiles').upsert({
-          id: data.user.id,
-          name: name.trim() || 'Passenger',
-          email: email.trim(),
-          role: 'Passenger'
-        });
-      }
-
+      // public.profiles row is provisioned atomically on auth.users INSERT via handle_new_user() trigger.
+      void data;
       router.push(redirectUrl);
     } catch (err: unknown) {
       const errorObj = err as { message?: string };

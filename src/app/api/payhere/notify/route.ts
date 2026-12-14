@@ -41,7 +41,7 @@ export async function POST(req: Request) {
       md5sig: md5sig
     });
 
-    if (result.success) {
+    if (result.status !== 'pending' && result.status !== 'already_confirmed' && result.status !== 'already_boarded' && result.status !== 'already_disputed') {
       invalidateTripSeatsCache();
     }
 

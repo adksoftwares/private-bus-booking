@@ -333,16 +333,8 @@ export async function requireTripStaffAssignment(req: Request, tripId: string): 
     assignment = data;
     staffActive = staffRow?.status === 'active';
   } catch {
-    const { getAuthenticatedRequestClient } = await import('@/lib/supabase/authenticated-client');
-    const supabase = getAuthenticatedRequestClient(req);
-    const { data } = await supabase
-      .from('staff_trip_assignments')
-      .select('id, assigned_role')
-      .eq('trip_id', tripId)
-      .eq('staff_id', user.uid)
-      .maybeSingle();
-    assignment = data;
-    staffActive = Boolean(data);
+    // Fail closed: public/user RLS cannot verify staff active status without service credentials.
+    throw new HttpError(500, 'Staff verification service is unavailable.');
   }
 
   if (!assignment || !staffActive) {

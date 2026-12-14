@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { getAuthenticatedRequestClient } from '@/lib/supabase/authenticated-client';
-import { requireTripOwnership } from '@/lib/auth-server';
+import { HttpError, requireTripOwnership } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { updateTripSchema, formatZodError } from '@/lib/validation/schemas';
 import { Database, Json } from '@/types/database';
@@ -8,6 +8,7 @@ import { Database, Json } from '@/types/database';
 // Avoid process-global and shared public caching for trip data that includes owner metadata.
 export async function GET(req: Request, { params }: { params: Promise<{ tripId: string }> }) {
   try {
+    await enforceSharedRateLimit(req, 'trip_detail_read', 60, 60);
     const { tripId } = await params;
     const supabase = getAuthenticatedRequestClient(req);
     const { data: trip, error } = await supabase
@@ -45,6 +46,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ tripId: 
       { headers: { 'Cache-Control': 'private, no-store' } }
     );
   } catch (err: unknown) {
+    if (err instanceof HttpError) {
+      return NextResponse.json(
+        { error: err.message },
+        { status: err.statusCode, headers: { 'Cache-Control': 'private, no-store' } }
+      );
+    }
     console.error('GET /api/trips/[tripId] error:', err);
     return NextResponse.json(
       { error: 'Failed to fetch trip' },

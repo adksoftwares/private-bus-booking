@@ -3,23 +3,27 @@ import { atomicLockSeats } from '@/lib/services/booking-service';
 import { getAuthenticatedUser, HttpError } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { invalidateTripSeatsCache } from '@/app/api/seats/status/route';
-import { getOrCreateGuestSession } from '@/lib/guest-session';
+import { getOrCreateGuestSession, getVerifiedGuestSessionId } from '@/lib/guest-session';
+import { enforceSeatLockQuota, verifyTurnstileIfConfigured } from '@/lib/anti-hoard';
 
 export async function POST(req: Request) {
   try {
-    await enforceSharedRateLimit(req, 'seat-lock', 60, 60);
+    await enforceSharedRateLimit(req, 'seat-lock', 20, 60);
+    await enforceSharedRateLimit(req, 'seat-lock-ip-burst', 30, 600);
 
-    let body: { tripId?: string; seatId?: string; seatIds?: string[] };
+    let body: { tripId?: string; seatId?: string; seatIds?: string[]; turnstileToken?: string };
     try {
       body = await req.json();
     } catch {
       return NextResponse.json({ error: 'Invalid JSON request body' }, { status: 400 });
     }
-    const { tripId, seatId, seatIds } = body;
+    const { tripId, seatId, seatIds, turnstileToken } = body;
 
     if (!tripId || (!seatId && (!seatIds || seatIds.length === 0))) {
       return NextResponse.json({ error: 'tripId and seatId(s) are required' }, { status: 400 });
     }
+
+    await verifyTurnstileIfConfigured(req, turnstileToken);
 
     const seatsToLock: string[] = seatIds || [seatId as string];
     const authUser = await getAuthenticatedUser(req);
@@ -30,10 +34,17 @@ export async function POST(req: Request) {
     if (authUser?.uid) {
       effectiveUserId = authUser.uid;
     } else {
+      const existingGuest = getVerifiedGuestSessionId(req);
+      if (!existingGuest) {
+        // Strictly throttle anonymous session minting per IP so dropping cookies cannot bypass quotas.
+        await enforceSharedRateLimit(req, 'seat-lock-guest-mint', 12, 600);
+      }
       const guestSession = getOrCreateGuestSession(req);
       effectiveUserId = guestSession.guestId;
       setCookieHeader = guestSession.setCookieHeader;
     }
+
+    await enforceSeatLockQuota(effectiveUserId, tripId, seatsToLock);
 
     const lockResult = await atomicLockSeats(tripId, seatsToLock, effectiveUserId);
 

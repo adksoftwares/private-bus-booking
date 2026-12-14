@@ -7,6 +7,7 @@ import { BookingFares } from '@/types/booking';
 
 export async function GET(req: Request) {
   try {
+    await enforceSharedRateLimit(req, 'admin_overview_read', 30, 60);
     await requireAdmin(req);
     const admin = getSupabaseAdminClient();
 

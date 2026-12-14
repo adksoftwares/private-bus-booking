@@ -18,10 +18,10 @@ function parseCookies(cookieHeader: string | null): Record<string, string> {
 }
 
 function getTicketSigningKey(): Buffer {
-  const rawSecret = process.env.GUEST_SESSION_SECRET || process.env.PAYHERE_SECRET || '';
+  const rawSecret = process.env.GUEST_SESSION_SECRET || '';
   if (!rawSecret || rawSecret.includes('placeholder')) {
     if (process.env.NODE_ENV === 'production') {
-      throw new HttpError(500, 'Server security configuration error: ticket token secret is unavailable.');
+      throw new HttpError(500, 'Server security configuration error: GUEST_SESSION_SECRET is unavailable.');
     }
     return crypto.createHash('sha256').update('dev-only-lankabus-ticket-cookie-key').digest();
   }

@@ -99,6 +99,14 @@ export async function POST(req: Request) {
 
     // 5. If action is 'board', execute atomic single-use boarding transaction
     if (action === 'board') {
+      if (booking.status === 'disputed') {
+        return NextResponse.json({
+          valid: false,
+          reason: 'DISPUTED',
+          message: 'Boarding Rejected — Ticket payment is frozen under a chargeback dispute.'
+        }, { status: 400 });
+      }
+
       const boardResult = await atomicBoardTicket(booking.id, staffUser);
 
       if (!boardResult.success) {
@@ -209,6 +217,17 @@ export async function POST(req: Request) {
     };
 
     // Check status
+    if (booking.status === 'disputed') {
+      return NextResponse.json({
+        valid: false,
+        reason: 'DISPUTED',
+        canBoard: false,
+        message: 'Ticket Rejected — Payment is frozen under a chargeback dispute. Boarding is prohibited!',
+        booking: formattedBooking,
+        trip
+      });
+    }
+
     if (booking.status === 'cancelled') {
       return NextResponse.json({
         valid: false,

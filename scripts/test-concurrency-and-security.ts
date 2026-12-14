@@ -1680,6 +1680,13 @@ async function runTestSuite() {
     assert(apiSrc.includes('enforceSharedRateLimit'), `${rel} enforces distributed rate limiting`);
   }
 
+  // 28d: Verify disputed ticket blocking and guest cookie binding on create-pending
+  const verifyTicketSrc = fs.readFileSync(path.join(rootDir, 'src/app/api/tickets/verify/route.ts'), 'utf8');
+  assert(verifyTicketSrc.includes("booking.status === 'disputed'") && verifyTicketSrc.includes("reason: 'DISPUTED'"), 'tickets/verify rejects disputed bookings on lookup and board');
+
+  const createPendingSrc = fs.readFileSync(path.join(rootDir, 'src/app/api/bookings/create-pending/route.ts'), 'utf8');
+  assert(createPendingSrc.includes('getOrCreateGuestSession') && createPendingSrc.includes('enforceSeatLockQuota'), 'create-pending binds guest session cookie and seat lock quotas');
+
   // ----------------------------------------------------
   // TEST SUMMARY
   // ----------------------------------------------------

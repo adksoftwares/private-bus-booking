@@ -4,9 +4,9 @@ import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { createPendingBookingSchema } from '@/lib/validation/schemas';
 import { createPendingBooking } from '@/lib/services/booking-service';
 import { invalidateTripSeatsCache } from '@/app/api/seats/status/route';
-import { getVerifiedGuestSessionId } from '@/lib/guest-session';
+import { getOrCreateGuestSession, getVerifiedGuestSessionId } from '@/lib/guest-session';
 import { buildTicketTokenCookieHeader } from '@/lib/ticket-cookie';
-import { enforcePendingReservationQuota, verifyTurnstileIfConfigured } from '@/lib/anti-hoard';
+import { enforcePendingReservationQuota, enforceSeatLockQuota, verifyTurnstileIfConfigured } from '@/lib/anti-hoard';
 
 export async function POST(req: Request) {
   try {
@@ -19,10 +19,25 @@ export async function POST(req: Request) {
     await verifyTurnstileIfConfigured(req, (body as { turnstileToken?: unknown })?.turnstileToken);
     const validatedData = createPendingBookingSchema.parse(body);
 
-    // 3. Authenticate caller server-side (anti-spoofing) + verify signed HttpOnly guest session
+    // 3. Authenticate caller server-side (anti-spoofing) + verify or mint signed HttpOnly guest session
     const authenticatedUser = await getAuthenticatedUser(req);
-    const verifiedGuestId = authenticatedUser ? undefined : getVerifiedGuestSessionId(req) || undefined;
+    let verifiedGuestId: string | undefined;
+    let guestSetCookieHeader: string | null = null;
 
+    if (!authenticatedUser) {
+      const existingGuest = getVerifiedGuestSessionId(req);
+      if (!existingGuest) {
+        // Strictly throttle cookieless unauthenticated reservation attempts per IP.
+        await enforceSharedRateLimit(req, 'seat-lock-guest-mint', 12, 600);
+        await enforceSharedRateLimit(req, 'create-pending-no-cookie', 5, 600);
+      }
+      const guestSession = getOrCreateGuestSession(req);
+      verifiedGuestId = guestSession.guestId;
+      guestSetCookieHeader = guestSession.setCookieHeader;
+    }
+
+    const effectiveActorId = authenticatedUser?.uid || verifiedGuestId!;
+    await enforceSeatLockQuota(effectiveActorId, validatedData.tripId, validatedData.selectedSeats);
     await enforcePendingReservationQuota(authenticatedUser?.uid, verifiedGuestId);
 
     // 4. Create pending booking via authoritative domain service
@@ -47,6 +62,9 @@ export async function POST(req: Request) {
       booking
     });
 
+    if (guestSetCookieHeader) {
+      response.headers.append('Set-Cookie', guestSetCookieHeader);
+    }
     if (booking.accessToken) {
       response.headers.append('Set-Cookie', buildTicketTokenCookieHeader(booking.id, booking.accessToken));
     }

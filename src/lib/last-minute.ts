@@ -2,7 +2,7 @@ export const DEFAULT_LAST_MINUTE_WINDOW_MINUTES = 180; // 3 hours before departu
 export const MIN_LAST_MINUTE_WINDOW_MINUTES = 60;
 export const MAX_LAST_MINUTE_WINDOW_MINUTES = 240;
 export const DEFAULT_LAST_MINUTE_DISCOUNT_PCT = 15;
-export const LAST_MINUTE_PLATFORM_COMMISSION_RATE = 0.02; // Reduced 2% fee vs standard 5%
+export const LAST_MINUTE_PLATFORM_COMMISSION_RATE = 0.04; // Reduced 4% fee (96% owner share) vs standard 5%
 export const STANDARD_PLATFORM_COMMISSION_RATE = 0.05;
 
 export interface LastMinuteEvaluationInput {

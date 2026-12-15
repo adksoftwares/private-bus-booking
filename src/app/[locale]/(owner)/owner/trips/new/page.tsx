@@ -763,10 +763,10 @@ export default function NewTripPage() {
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <span className="text-xs font-black text-slate-900 block">
-                        Last-Minute Unsold Seat Filling (2% Low Fee)
+                        Last-Minute Unsold Seat Filling (4% Low Fee)
                       </span>
                       <span className="text-[11px] text-slate-600 block">
-                        Automatically promote unsold seats 2–3 hrs before departure at 2% platform fee (98% yours vs normal 95%).
+                        Automatically promote unsold seats 2–3 hrs before departure at 4% platform fee (96% yours vs normal 95%).
                       </span>
                     </div>
                     <label className="inline-flex items-center gap-2 text-xs font-black text-slate-800 cursor-pointer shrink-0">
@@ -804,8 +804,8 @@ export default function NewTripPage() {
                           onChange={(e) => setLastMinuteDiscountPct(Number(e.target.value))}
                           className="w-full px-3 py-2 rounded-xl border border-orange-200 bg-white text-xs font-bold text-slate-800 outline-none"
                         >
-                          <option value={0}>0% (Regular Fare • 2% Commission Only)</option>
-                          <option value={10}>10% Off Unsold Seats (2% Commission)</option>
+                          <option value={0}>0% (Regular Fare • 4% Commission Only)</option>
+                          <option value={10}>10% Off Unsold Seats (4% Commission)</option>
                           <option value={15}>15% Off Unsold Seats (Recommended)</option>
                           <option value={20}>20% Off Unsold Seats (Fast Fill)</option>
                           <option value={25}>25% Off Unsold Seats</option>

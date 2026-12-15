@@ -2,8 +2,8 @@ import { BookingFares } from '@/types/booking';
 
 export const OWNER_SHARE_RATE = 0.95;
 export const PLATFORM_COMMISSION_RATE = 0.05;
-export const LAST_MINUTE_OWNER_SHARE_RATE = 0.98;
-export const LAST_MINUTE_COMMISSION_RATE = 0.02;
+export const LAST_MINUTE_OWNER_SHARE_RATE = 0.96;
+export const LAST_MINUTE_COMMISSION_RATE = 0.04;
 
 export interface BookingRevenueSplit {
   grossAmount: number;
@@ -14,7 +14,7 @@ export interface BookingRevenueSplit {
 }
 
 /**
- * Computes the Bus Owner (95% standard / 98% last-minute) and Super Admin (5% standard / 2% last-minute) share.
+ * Computes the Bus Owner (95% standard / 96% last-minute) and Super Admin (5% standard / 4% last-minute) share.
  * Uses authoritative stored `fares` when present; otherwise applies the standard platform 95/5 split.
  */
 export function computeBookingRevenueSplit(

@@ -316,7 +316,7 @@ export default function BookingPage() {
             <div className="flex items-center gap-2.5 text-amber-950 font-bold">
               <Sparkles className="w-4 h-4 text-[#cf6030] shrink-0" />
               <span>
-                Last-Minute Seat Filling Active ({lastMinute.countdownLabel}) — Unsold seats open now with reduced platform commission (2%).
+                Last-Minute Seat Filling Active ({lastMinute.countdownLabel}) — Unsold seats open now with reduced platform commission (4%).
               </span>
             </div>
             {lastMinute.discountPct > 0 && (

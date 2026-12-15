@@ -1791,13 +1791,13 @@ async function runTestSuite() {
   assert(robotsSrc.includes('Disallow: /*/owner-onboarding'), 'robots.txt disallows crawling private owner-onboarding route');
 
   // ----------------------------------------------------
-  // SUITE 32: Last-Minute Seat Filling (2-3 hrs Window & 2% Reduced Commission)
+  // SUITE 32: Last-Minute Seat Filling (2-3 hrs Window & 4% Reduced Commission)
   // ----------------------------------------------------
-  console.log('\n--- Suite 32: Last-Minute Seat Filling & Reduced Commission ---');
+  console.log('\n--- Suite 32: Last-Minute Seat Filling & 96%/4% Commission ---');
 
   assert(
-    LAST_MINUTE_COMMISSION_RATE === 0.02 && LAST_MINUTE_OWNER_SHARE_RATE === 0.98,
-    'Last-minute commission rates configured to 2% platform / 98% owner share'
+    LAST_MINUTE_COMMISSION_RATE === 0.04 && LAST_MINUTE_OWNER_SHARE_RATE === 0.96,
+    'Last-minute commission rates configured to 4% platform / 96% owner share'
   );
 
   const fixedNowMs = Date.parse('2026-12-20T10:00:00+05:30');
@@ -1817,7 +1817,7 @@ async function runTestSuite() {
   );
   assert(activeDeal.isActive === true, 'Activates Last-Minute Seat Filling 2 hours before departure');
   assert(activeDeal.effectiveFarePerSeat === 1700, 'Applies 15% passenger discount (2000 -> 1700 LKR)');
-  assert(activeDeal.commissionRate === 0.02 && activeDeal.ownerShareRate === 0.98, 'Reduces platform commission to 2% (98% owner share) on active last-minute seats');
+  assert(activeDeal.commissionRate === 0.04 && activeDeal.ownerShareRate === 0.96, 'Reduces platform commission to 4% (96% owner share) on active last-minute seats');
 
   const outsideWindowDeal = evaluateLastMinuteDeal(
     {
@@ -1856,17 +1856,17 @@ async function runTestSuite() {
 
   const lmRevenueSplit = computeBookingRevenueSplit(1700, {
     ticketAmount: 1700,
-    platformCommission: 34,
-    ownerNetAmount: 1666,
-    commissionRate: 0.02,
+    platformCommission: 68,
+    ownerNetAmount: 1632,
+    commissionRate: 0.04,
     isLastMinuteDeal: true
   });
   assert(
     lmRevenueSplit.isLastMinuteDeal === true &&
-      lmRevenueSplit.platformCommission === 34 &&
-      lmRevenueSplit.ownerNetAmount === 1666 &&
-      lmRevenueSplit.commissionRate === 0.02,
-    'computeBookingRevenueSplit preserves 2% Last-Minute commission (Rs. 34) and 98% Owner net (Rs. 1666)'
+      lmRevenueSplit.platformCommission === 68 &&
+      lmRevenueSplit.ownerNetAmount === 1632 &&
+      lmRevenueSplit.commissionRate === 0.04,
+    'computeBookingRevenueSplit preserves 4% Last-Minute commission (Rs. 68) and 96% Owner net (Rs. 1632)'
   );
 
   assert(
@@ -1882,13 +1882,12 @@ async function runTestSuite() {
     'Rejects invalid Last-Minute discount above 50%'
   );
 
-  const lmMigrationSql = fs.readFileSync(path.join(rootDir, 'supabase/migrations/20261215_last_minute_seat_filling.sql'), 'utf8');
+  const lmMigrationSql = fs.readFileSync(path.join(rootDir, 'supabase/migrations/20261215_last_minute_96_4.sql'), 'utf8');
   assert(
     lmMigrationSql.includes('+05:30') &&
-      lmMigrationSql.includes('last_minute_enabled') &&
-      lmMigrationSql.includes('0.0200') &&
+      lmMigrationSql.includes('0.0400') &&
       lmMigrationSql.includes('isLastMinuteDeal'),
-    '20261215_last_minute_seat_filling.sql atomically computes 2-3h Colombo window pricing & 2% commission in PostgreSQL'
+    '20261215_last_minute_96_4.sql atomically computes 2-3h Colombo window pricing & 4% commission in PostgreSQL'
   );
 
   // ----------------------------------------------------

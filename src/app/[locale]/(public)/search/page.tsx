@@ -557,7 +557,7 @@ function SearchResults() {
                       </span>
                       {lm.isActive && seatsLeft > 0 && (
                         <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300">
-                          ⚡ Last-Minute Fill ({lm.countdownLabel}) {lm.discountPct > 0 ? `• -${lm.discountPct}% OFF` : '• 2% Low Fee'}
+                          ⚡ Last-Minute Fill ({lm.countdownLabel}) {lm.discountPct > 0 ? `• -${lm.discountPct}% OFF` : '• 4% Low Fee'}
                         </span>
                       )}
                     </div>

@@ -79,7 +79,7 @@ export default function LiveHomeFeed() {
                 Flash Unsold Seats Departing Soon
               </h2>
               <p className="text-sm text-slate-300 mt-1">
-                Unsold seats released automatically before departure with instant discounts and low 2% platform commission.
+                Unsold seats released automatically before departure with instant discounts and reduced 4% platform commission.
               </p>
             </div>
             <Link
@@ -111,7 +111,7 @@ export default function LiveHomeFeed() {
                         </span>
                       ) : (
                         <span className="text-[11px] font-black px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/30">
-                          2% Low Fee Deal
+                          4% Low Fee Deal
                         </span>
                       )}
                     </div>

@@ -476,7 +476,7 @@ export default function OwnerPaymentsPage() {
                               <span>Rs. {row.platformCommission.toLocaleString('en-LK')}</span>
                               {row.isLastMinuteDeal && (
                                 <span className="block text-[10px] font-black text-amber-700">
-                                  2% Last-Minute
+                                  4% Last-Minute
                                 </span>
                               )}
                             </div>
@@ -499,7 +499,7 @@ export default function OwnerPaymentsPage() {
                               {row.settlementMode === 'direct_merchant'
                                 ? 'Direct Bank'
                                 : row.isLastMinuteDeal
-                                  ? 'Agency 98%'
+                                  ? 'Agency 96%'
                                   : 'Agency 95%'}
                             </span>
                           ) : (

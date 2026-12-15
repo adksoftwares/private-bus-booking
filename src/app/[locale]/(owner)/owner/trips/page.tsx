@@ -227,7 +227,7 @@ export default function TripsManagementPage() {
       setNotice({
         type: 'success',
         message: `Fare updated to Rs. ${newFare.toLocaleString('en-LK')} (Last-Minute Fill: ${
-          lmEnabledInput ? `${lmDiscountInput}% off, last ${Math.round(lmWindowInput / 60)}h @ 2% fee` : 'Off'
+          lmEnabledInput ? `${lmDiscountInput}% off, last ${Math.round(lmWindowInput / 60)}h @ 4% fee` : 'Off'
         }).`
       });
       setFareModalTrip(null);
@@ -527,7 +527,7 @@ export default function TripsManagementPage() {
                         >
                           {trip.lastMinute?.isActive
                             ? `⚡ Last-Minute LIVE (${trip.lastMinute.countdownLabel})`
-                            : `Flash Fill: -${Number(trip.lastMinuteDiscountPct ?? 15)}% (2% Fee)`}
+                            : `Flash Fill: -${Number(trip.lastMinuteDiscountPct ?? 15)}% (4% Fee)`}
                         </span>
                       )}
                     </div>
@@ -728,7 +728,7 @@ export default function TripsManagementPage() {
               <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-black text-slate-900">
-                    Last-Minute Fill (2% Commission)
+                    Last-Minute Fill (4% Commission)
                   </span>
                   <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 cursor-pointer">
                     <input

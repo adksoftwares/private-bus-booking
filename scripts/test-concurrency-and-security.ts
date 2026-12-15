@@ -36,7 +36,14 @@ import { buildTicketTokenCookieHeader, getVerifiedTicketTokenFromRequest } from 
 import { sanitizeRedirectPath } from '../src/lib/url-safety';
 import { getClientIp } from '../src/lib/rate-limiter';
 import { buildCspHeader } from '../src/lib/csp';
-import { computeBookingRevenueSplit, OWNER_SHARE_RATE, PLATFORM_COMMISSION_RATE } from '../src/lib/revenue';
+import {
+  computeBookingRevenueSplit,
+  OWNER_SHARE_RATE,
+  PLATFORM_COMMISSION_RATE,
+  LAST_MINUTE_OWNER_SHARE_RATE,
+  LAST_MINUTE_COMMISSION_RATE
+} from '../src/lib/revenue';
+import { evaluateLastMinuteDeal } from '../src/lib/last-minute';
 import { encryptMerchantSecret, decryptMerchantSecret, maskBankAccountNumber } from '../src/lib/merchant-vault';
 import fs from 'fs';
 import path from 'path';
@@ -1782,6 +1789,107 @@ async function runTestSuite() {
   assert(!footerSrc.includes('/register?role=owner'), 'Footer contains no public /register?role=owner CTA');
   assert(!busesPageSrc.includes('/api/auth/owner-register') && !busesPageSrc.includes('Register as Bus Owner'), 'Owner buses page contains no public self-registration modal or endpoint call');
   assert(robotsSrc.includes('Disallow: /*/owner-onboarding'), 'robots.txt disallows crawling private owner-onboarding route');
+
+  // ----------------------------------------------------
+  // SUITE 32: Last-Minute Seat Filling (2-3 hrs Window & 2% Reduced Commission)
+  // ----------------------------------------------------
+  console.log('\n--- Suite 32: Last-Minute Seat Filling & Reduced Commission ---');
+
+  assert(
+    LAST_MINUTE_COMMISSION_RATE === 0.02 && LAST_MINUTE_OWNER_SHARE_RATE === 0.98,
+    'Last-minute commission rates configured to 2% platform / 98% owner share'
+  );
+
+  const fixedNowMs = Date.parse('2026-12-20T10:00:00+05:30');
+  const activeDeal = evaluateLastMinuteDeal(
+    {
+      departureDate: '2026-12-20',
+      departureTime: '12:00', // 120 minutes away (within 180 min window)
+      baseFare: 2000,
+      farePerSeat: 2000,
+      status: 'scheduled',
+      lastMinuteEnabled: true,
+      lastMinuteDiscountPct: 15,
+      lastMinuteWindowMinutes: 180,
+      seatsRemaining: 12
+    },
+    fixedNowMs
+  );
+  assert(activeDeal.isActive === true, 'Activates Last-Minute Seat Filling 2 hours before departure');
+  assert(activeDeal.effectiveFarePerSeat === 1700, 'Applies 15% passenger discount (2000 -> 1700 LKR)');
+  assert(activeDeal.commissionRate === 0.02 && activeDeal.ownerShareRate === 0.98, 'Reduces platform commission to 2% (98% owner share) on active last-minute seats');
+
+  const outsideWindowDeal = evaluateLastMinuteDeal(
+    {
+      departureDate: '2026-12-20',
+      departureTime: '16:00', // 360 minutes away (outside 180 min window)
+      baseFare: 2000,
+      farePerSeat: 2000,
+      status: 'scheduled',
+      lastMinuteEnabled: true,
+      lastMinuteDiscountPct: 15,
+      lastMinuteWindowMinutes: 180,
+      seatsRemaining: 12
+    },
+    fixedNowMs
+  );
+  assert(
+    outsideWindowDeal.isActive === false &&
+      outsideWindowDeal.effectiveFarePerSeat === 2000 &&
+      outsideWindowDeal.commissionRate === 0.05,
+    'Keeps standard 5% fee and regular fare outside 2-3 hour window'
+  );
+
+  const disabledDeal = evaluateLastMinuteDeal(
+    {
+      departureDate: '2026-12-20',
+      departureTime: '11:30',
+      baseFare: 2000,
+      farePerSeat: 2000,
+      status: 'scheduled',
+      lastMinuteEnabled: false,
+      seatsRemaining: 10
+    },
+    fixedNowMs
+  );
+  assert(!disabledDeal.isActive && disabledDeal.commissionRate === 0.05, 'Respects owner opt-out (lastMinuteEnabled: false)');
+
+  const lmRevenueSplit = computeBookingRevenueSplit(1700, {
+    ticketAmount: 1700,
+    platformCommission: 34,
+    ownerNetAmount: 1666,
+    commissionRate: 0.02,
+    isLastMinuteDeal: true
+  });
+  assert(
+    lmRevenueSplit.isLastMinuteDeal === true &&
+      lmRevenueSplit.platformCommission === 34 &&
+      lmRevenueSplit.ownerNetAmount === 1666 &&
+      lmRevenueSplit.commissionRate === 0.02,
+    'computeBookingRevenueSplit preserves 2% Last-Minute commission (Rs. 34) and 98% Owner net (Rs. 1666)'
+  );
+
+  assert(
+    !createTripSchema.safeParse({
+      busId: 'bus-1',
+      startCity: 'Colombo',
+      endCity: 'Kandy',
+      departureDate: '2026-12-25',
+      departureTime: '08:00',
+      farePerSeat: 2000,
+      lastMinuteDiscountPct: 65
+    }).success,
+    'Rejects invalid Last-Minute discount above 50%'
+  );
+
+  const lmMigrationSql = fs.readFileSync(path.join(rootDir, 'supabase/migrations/20261215_last_minute_seat_filling.sql'), 'utf8');
+  assert(
+    lmMigrationSql.includes('+05:30') &&
+      lmMigrationSql.includes('last_minute_enabled') &&
+      lmMigrationSql.includes('0.0200') &&
+      lmMigrationSql.includes('isLastMinuteDeal'),
+    '20261215_last_minute_seat_filling.sql atomically computes 2-3h Colombo window pricing & 2% commission in PostgreSQL'
+  );
 
   // ----------------------------------------------------
   // TEST SUMMARY

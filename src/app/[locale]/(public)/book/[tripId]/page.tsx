@@ -20,6 +20,7 @@ import {
   ArrowRight
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { evaluateLastMinuteDeal } from '@/lib/last-minute';
 
 export default function BookingPage() {
   const { tripId } = useParams();
@@ -110,8 +111,24 @@ export default function BookingPage() {
     };
   }, [tripId]);
 
-  const individualFare = Number(trip?.farePerSeat || trip?.baseFare || 0);
-  const totalAmount = selectedSeats.length * individualFare;
+  const lastMinute = trip
+    ? trip.lastMinute ||
+      evaluateLastMinuteDeal({
+        departureDate: trip.departureDate,
+        departureTime: trip.departureTime,
+        baseFare: Number(trip.baseFare || 0),
+        farePerSeat: trip.farePerSeat,
+        status: trip.status,
+        lastMinuteEnabled: trip.lastMinuteEnabled,
+        lastMinuteDiscountPct: trip.lastMinuteDiscountPct,
+        lastMinuteWindowMinutes: trip.lastMinuteWindowMinutes,
+        lastMinuteCommissionRate: trip.lastMinuteCommissionRate
+      })
+    : null;
+  const originalFare = lastMinute?.originalFarePerSeat ?? Number(trip?.farePerSeat || trip?.baseFare || 0);
+  const individualFare = lastMinute?.effectiveFarePerSeat ?? originalFare;
+  const totalAmount = Math.round(selectedSeats.length * individualFare * 100) / 100;
+  const totalSavings = Math.round(selectedSeats.length * (lastMinute?.savingsPerSeat || 0) * 100) / 100;
 
   const handleProceedToPayment = async () => {
     if (!trip) return;
@@ -276,14 +293,39 @@ export default function BookingPage() {
 
           <div className="text-left md:text-right border-t md:border-t-0 pt-3 md:pt-0 border-slate-100">
             <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
-              Individual Ticket Fare
+              {lastMinute?.isActive ? 'Last-Minute Flash Fare' : 'Individual Ticket Fare'}
             </span>
-            <span className="text-2xl font-black text-orange-600">
+            {lastMinute?.isActive && lastMinute.savingsPerSeat > 0 && (
+              <span className="text-xs text-slate-400 line-through block tabular-nums">
+                Rs. {originalFare.toFixed(2)}
+              </span>
+            )}
+            <span className="text-2xl font-black text-orange-600 tabular-nums">
               Rs. {individualFare.toFixed(2)}
             </span>
-            <span className="text-[10px] text-slate-400 block">per passenger</span>
+            <span className="text-[10px] text-slate-400 block">
+              {lastMinute?.isActive
+                ? `${lastMinute.discountPct > 0 ? `-${lastMinute.discountPct}% Flash Fill • ` : ''}${lastMinute.countdownLabel}`
+                : 'per passenger'}
+            </span>
           </div>
         </div>
+
+        {lastMinute?.isActive && (
+          <div className="mb-5 p-4 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2.5 text-amber-950 font-bold">
+              <Sparkles className="w-4 h-4 text-[#cf6030] shrink-0" />
+              <span>
+                Last-Minute Seat Filling Active ({lastMinute.countdownLabel}) — Unsold seats open now with reduced platform commission (2%).
+              </span>
+            </div>
+            {lastMinute.discountPct > 0 && (
+              <span className="px-2.5 py-1 rounded-lg bg-[#cf6030] text-white font-black">
+                Save {lastMinute.discountPct}% (Rs. {lastMinute.savingsPerSeat.toFixed(2)}/seat)
+              </span>
+            )}
+          </div>
+        )}
 
         {/* Main Content: Left Seat Map, Right Booking Card */}
         <div className="flex flex-col lg:flex-row items-start gap-4 sm:gap-6">
@@ -341,6 +383,13 @@ export default function BookingPage() {
                     Rs. {individualFare.toFixed(2)} &times; {selectedSeats.length}
                   </span>
                 </div>
+
+                {totalSavings > 0 && (
+                  <div className="flex justify-between text-emerald-700 font-bold">
+                    <span>Last-Minute Discount ({lastMinute?.discountPct}%)</span>
+                    <span>- Rs. {totalSavings.toFixed(2)}</span>
+                  </div>
+                )}
 
                 <div className="flex justify-between">
                   <span className="text-slate-500 font-medium">Online Service Fee</span>

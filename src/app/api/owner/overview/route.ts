@@ -50,6 +50,8 @@ export async function GET(req: Request) {
     let agencyGrossRevenue = 0;
     let agencyOwnerPayoutDue = 0;
     let confirmedBookings = 0;
+    let lastMinuteBookings = 0;
+    let lastMinuteRevenue = 0;
     let boardedPassengers = 0;
     let pendingBookings = 0;
     let pendingGrossAmount = 0;
@@ -99,6 +101,10 @@ export async function GET(req: Request) {
         const seatsLen = Array.isArray(b.seats) ? b.seats.length : 0;
 
         confirmedBookings += 1;
+        if (split.isLastMinuteDeal) {
+          lastMinuteBookings += 1;
+          lastMinuteRevenue += split.grossAmount;
+        }
         grossTicketRevenue += split.grossAmount;
         ownerNetRevenue += split.ownerNetAmount;
         platformFees += split.platformCommission;
@@ -177,6 +183,9 @@ export async function GET(req: Request) {
         totalAmount: split.grossAmount,
         ownerNetAmount: split.ownerNetAmount,
         platformCommission: split.platformCommission,
+        commissionRate: split.commissionRate,
+        isLastMinuteDeal: split.isLastMinuteDeal,
+        lastMinuteDiscountPct: Number(fares.lastMinuteDiscountPct ?? 0),
         settlementMode,
         paymentId: b.payment_id || null,
         status: b.status,
@@ -214,6 +223,8 @@ export async function GET(req: Request) {
           totalStaff: (staff || []).filter((s) => s.status === 'active').length,
           totalContacts: (contacts || []).filter((c) => c.active).length,
           confirmedBookings,
+          lastMinuteBookings,
+          lastMinuteRevenue,
           boardedPassengers,
           pendingBookings,
           pendingGrossAmount,

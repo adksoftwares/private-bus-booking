@@ -122,6 +122,9 @@ export default function NewTripPage() {
   const [arrivalTime, setArrivalTime] = useState('14:30');
   const [duration, setDuration] = useState('6h 30m');
   const [farePerSeat, setFarePerSeat] = useState<number | ''>(2800);
+  const [lastMinuteEnabled, setLastMinuteEnabled] = useState(true);
+  const [lastMinuteDiscountPct, setLastMinuteDiscountPct] = useState(15);
+  const [lastMinuteWindowMinutes, setLastMinuteWindowMinutes] = useState(180);
 
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -245,7 +248,10 @@ export default function NewTripPage() {
           departureTime,
           arrivalTime,
           duration,
-          farePerSeat: Number(farePerSeat)
+          farePerSeat: Number(farePerSeat),
+          lastMinuteEnabled,
+          lastMinuteDiscountPct,
+          lastMinuteWindowMinutes
         })
       });
 
@@ -750,6 +756,64 @@ export default function NewTripPage() {
                       Rs. {preset}
                     </button>
                   ))}
+                </div>
+
+                {/* Last-Minute Unsold Seat Filling Control (2-3 hrs before departure) */}
+                <div className="mt-5 pt-4 border-t border-orange-200/80 space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <span className="text-xs font-black text-slate-900 block">
+                        Last-Minute Unsold Seat Filling (2% Low Fee)
+                      </span>
+                      <span className="text-[11px] text-slate-600 block">
+                        Automatically promote unsold seats 2–3 hrs before departure at 2% platform fee (98% yours vs normal 95%).
+                      </span>
+                    </div>
+                    <label className="inline-flex items-center gap-2 text-xs font-black text-slate-800 cursor-pointer shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={lastMinuteEnabled}
+                        onChange={(e) => setLastMinuteEnabled(e.target.checked)}
+                        className="w-4 h-4 accent-[#cf6030]"
+                      />
+                      <span>{lastMinuteEnabled ? 'Enabled' : 'Disabled'}</span>
+                    </label>
+                  </div>
+
+                  {lastMinuteEnabled && (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          Pre-Departure Window
+                        </label>
+                        <select
+                          value={lastMinuteWindowMinutes}
+                          onChange={(e) => setLastMinuteWindowMinutes(Number(e.target.value))}
+                          className="w-full px-3 py-2 rounded-xl border border-orange-200 bg-white text-xs font-bold text-slate-800 outline-none"
+                        >
+                          <option value={120}>Last 2 Hours (120 mins)</option>
+                          <option value={180}>Last 3 Hours (180 mins)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                          Passenger Flash Discount (%)
+                        </label>
+                        <select
+                          value={lastMinuteDiscountPct}
+                          onChange={(e) => setLastMinuteDiscountPct(Number(e.target.value))}
+                          className="w-full px-3 py-2 rounded-xl border border-orange-200 bg-white text-xs font-bold text-slate-800 outline-none"
+                        >
+                          <option value={0}>0% (Regular Fare • 2% Commission Only)</option>
+                          <option value={10}>10% Off Unsold Seats (2% Commission)</option>
+                          <option value={15}>15% Off Unsold Seats (Recommended)</option>
+                          <option value={20}>20% Off Unsold Seats (Fast Fill)</option>
+                          <option value={25}>25% Off Unsold Seats</option>
+                          <option value={30}>30% Off Unsold Seats</option>
+                        </select>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 

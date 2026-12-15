@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getAuthenticatedRequestClient } from '@/lib/supabase/authenticated-client';
 import { HttpError, requireTripOwnership } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
+import { evaluateLastMinuteDeal, LAST_MINUTE_PLATFORM_COMMISSION_RATE } from '@/lib/last-minute';
 import { updateTripSchema, formatZodError } from '@/lib/validation/schemas';
 import { Database, Json } from '@/types/database';
 
@@ -24,6 +25,26 @@ export async function GET(req: Request, { params }: { params: Promise<{ tripId: 
       );
     }
 
+    const { data: activeLocks } = await supabase
+      .from('seat_locks')
+      .select('seat_id, status, expires_at')
+      .eq('trip_id', tripId);
+
+    const nowMs = Date.now();
+    let occupiedCount = 0;
+    for (const lock of activeLocks || []) {
+      if (lock.status === 'booked' || (lock.status === 'locked' && lock.expires_at && new Date(lock.expires_at).getTime() > nowMs)) {
+        occupiedCount += 1;
+      }
+    }
+
+    const busSnap = (trip.bus_snapshot || {}) as { totalSeats?: number };
+    const seatsRemaining = Math.max(0, Number(busSnap.totalSeats || 40) - occupiedCount);
+    const lastMinuteEnabled = trip.last_minute_enabled !== false;
+    const lastMinuteDiscountPct = Number(trip.last_minute_discount_pct ?? 15);
+    const lastMinuteWindowMinutes = Number(trip.last_minute_window_minutes ?? 180);
+    const lastMinuteCommissionRate = Number(trip.last_minute_commission_rate ?? LAST_MINUTE_PLATFORM_COMMISSION_RATE);
+
     const formattedTrip = {
       id: trip.id,
       busId: trip.bus_id,
@@ -38,7 +59,26 @@ export async function GET(req: Request, { params }: { params: Promise<{ tripId: 
       baseFare: trip.base_fare,
       farePerSeat: trip.fare_per_seat,
       operatorName: trip.operator_name,
-      status: trip.status
+      status: trip.status,
+      lastMinuteEnabled,
+      lastMinuteDiscountPct,
+      lastMinuteWindowMinutes,
+      lastMinuteCommissionRate,
+      lastMinute: evaluateLastMinuteDeal(
+        {
+          departureDate: trip.departure_date,
+          departureTime: trip.departure_time,
+          baseFare: Number(trip.base_fare),
+          farePerSeat: Number(trip.fare_per_seat),
+          status: trip.status,
+          lastMinuteEnabled,
+          lastMinuteDiscountPct,
+          lastMinuteWindowMinutes,
+          lastMinuteCommissionRate,
+          seatsRemaining
+        },
+        nowMs
+      )
     };
 
     return NextResponse.json(
@@ -78,7 +118,15 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ tripId
       );
     }
 
-    const { status, farePerSeat, departureTime, arrivalTime } = parseResult.data;
+    const {
+      status,
+      farePerSeat,
+      departureTime,
+      arrivalTime,
+      lastMinuteEnabled,
+      lastMinuteDiscountPct,
+      lastMinuteWindowMinutes
+    } = parseResult.data;
     const supabase = getAuthenticatedRequestClient(req);
 
     const updates: Database['public']['Tables']['trips']['Update'] = {
@@ -101,6 +149,18 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ tripId
 
     if (arrivalTime) {
       updates.arrival_time = arrivalTime;
+    }
+
+    if (typeof lastMinuteEnabled === 'boolean') {
+      updates.last_minute_enabled = lastMinuteEnabled;
+    }
+
+    if (lastMinuteDiscountPct !== undefined && lastMinuteDiscountPct !== null) {
+      updates.last_minute_discount_pct = Number(lastMinuteDiscountPct);
+    }
+
+    if (lastMinuteWindowMinutes !== undefined && lastMinuteWindowMinutes !== null) {
+      updates.last_minute_window_minutes = Number(lastMinuteWindowMinutes);
     }
 
     const { error: updateError } = await supabase

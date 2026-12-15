@@ -223,6 +223,10 @@ export async function createPendingBooking(params: CreateBookingParams) {
     conflicting_seat?: string;
     message?: string;
     total_amount?: number;
+    original_total_amount?: number;
+    is_last_minute?: boolean;
+    discount_pct?: number;
+    commission_rate?: number;
     c_code?: string;
   };
 
@@ -260,6 +264,10 @@ export async function createPendingBooking(params: CreateBookingParams) {
     accessToken: rawAccessToken,
     bookingType,
     totalAmount: authoritativeTotal,
+    originalTotalAmount: Number(res.original_total_amount ?? authoritativeTotal),
+    isLastMinuteDeal: Boolean(res.is_last_minute),
+    lastMinuteDiscountPct: Number(res.discount_pct ?? 0),
+    commissionRate: Number(res.commission_rate ?? 0.05),
     currency,
     merchantId,
     paymentHash,

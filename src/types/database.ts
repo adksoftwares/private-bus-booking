@@ -228,6 +228,10 @@ export interface Database {
           fare_per_seat: number;
           operator_name: string | null;
           status: string;
+          last_minute_enabled: boolean;
+          last_minute_discount_pct: number;
+          last_minute_window_minutes: number;
+          last_minute_commission_rate: number;
           created_at: string;
           updated_at: string;
         };
@@ -246,6 +250,10 @@ export interface Database {
           fare_per_seat: number;
           operator_name?: string | null;
           status?: string;
+          last_minute_enabled?: boolean;
+          last_minute_discount_pct?: number;
+          last_minute_window_minutes?: number;
+          last_minute_commission_rate?: number;
           created_at?: string;
           updated_at?: string;
         };
@@ -264,6 +272,10 @@ export interface Database {
           fare_per_seat?: number;
           operator_name?: string | null;
           status?: string;
+          last_minute_enabled?: boolean;
+          last_minute_discount_pct?: number;
+          last_minute_window_minutes?: number;
+          last_minute_commission_rate?: number;
           created_at?: string;
           updated_at?: string;
         };

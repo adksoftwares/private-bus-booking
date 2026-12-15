@@ -69,6 +69,9 @@ export const createTripSchema = z.object({
   arrivalTime: z.string().regex(/^\d{2}:\d{2}$/, 'Valid arrival time (HH:MM) is required').optional().or(z.literal('')),
   duration: z.string().optional(),
   farePerSeat: z.coerce.number().min(1, 'Fare must be greater than 0').max(50000, 'Fare cannot exceed 50,000 LKR'),
+  lastMinuteEnabled: z.boolean().optional().default(true),
+  lastMinuteDiscountPct: z.coerce.number().min(0, 'Discount cannot be negative').max(50, 'Maximum discount is 50%').optional().default(15),
+  lastMinuteWindowMinutes: z.coerce.number().int().min(60, 'Minimum window is 60 minutes').max(240, 'Maximum window is 240 minutes').optional().default(180),
   stops: z.array(z.any()).optional()
 }).refine(data => Boolean(data.departureDate || (data.departureDates && data.departureDates.length > 0)), {
   message: 'At least one travel date is required',
@@ -82,7 +85,10 @@ export const updateTripSchema = z.object({
   status: z.enum(['scheduled', 'cancelled', 'departed', 'completed']).optional(),
   farePerSeat: z.coerce.number().min(1, 'Fare must be greater than 0').max(50000, 'Fare cannot exceed 50,000 LKR').optional(),
   departureTime: z.string().regex(/^\d{2}:\d{2}$/, 'Valid departure time (HH:MM) is required').optional(),
-  arrivalTime: z.string().regex(/^\d{2}:\d{2}$/, 'Valid arrival time (HH:MM) is required').optional()
+  arrivalTime: z.string().regex(/^\d{2}:\d{2}$/, 'Valid arrival time (HH:MM) is required').optional(),
+  lastMinuteEnabled: z.boolean().optional(),
+  lastMinuteDiscountPct: z.coerce.number().min(0).max(50).optional(),
+  lastMinuteWindowMinutes: z.coerce.number().int().min(60).max(240).optional()
 });
 
 export const createBusSchema = z.object({

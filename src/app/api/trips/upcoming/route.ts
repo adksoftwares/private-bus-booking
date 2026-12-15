@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { getColomboDateString, getColomboNowParts } from '@/lib/date-utils';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
+import { evaluateLastMinuteDeal, LAST_MINUTE_PLATFORM_COMMISSION_RATE } from '@/lib/last-minute';
 import { BookedSeatInfo, BusSnapshot, RouteSnapshot, Trip } from '@/types/trip';
 
 function normalizePlace(value: string): string {
@@ -104,11 +105,17 @@ export async function GET(req: Request) {
       }
     }
 
-    const mappedTrips: Array<Trip & { seatsRemaining: number }> = upcomingPool.slice(0, limit).map((t) => {
+    const nowEpochMs = Date.now();
+    const mapTripRow = (t: (typeof upcomingPool)[number]): Trip & { seatsRemaining: number } => {
       const busSnapshot = t.bus_snapshot as unknown as BusSnapshot;
       const bookedSeats = locksMap[t.id] || {};
       const totalSeats = Number(busSnapshot?.totalSeats || 40);
       const occupiedCount = Object.keys(bookedSeats).length;
+      const seatsRemaining = Math.max(0, totalSeats - occupiedCount);
+      const lastMinuteEnabled = t.last_minute_enabled !== false;
+      const lastMinuteDiscountPct = Number(t.last_minute_discount_pct ?? 15);
+      const lastMinuteWindowMinutes = Number(t.last_minute_window_minutes ?? 180);
+      const lastMinuteCommissionRate = Number(t.last_minute_commission_rate ?? LAST_MINUTE_PLATFORM_COMMISSION_RATE);
 
       return {
         id: t.id,
@@ -125,12 +132,37 @@ export async function GET(req: Request) {
         farePerSeat: Number(t.fare_per_seat),
         operatorName: t.operator_name || busSnapshot?.operatorName || undefined,
         status: t.status as Trip['status'],
+        lastMinuteEnabled,
+        lastMinuteDiscountPct,
+        lastMinuteWindowMinutes,
+        lastMinuteCommissionRate,
+        lastMinute: evaluateLastMinuteDeal(
+          {
+            departureDate: t.departure_date,
+            departureTime: t.departure_time,
+            baseFare: Number(t.base_fare),
+            farePerSeat: Number(t.fare_per_seat),
+            status: t.status,
+            lastMinuteEnabled,
+            lastMinuteDiscountPct,
+            lastMinuteWindowMinutes,
+            lastMinuteCommissionRate,
+            seatsRemaining
+          },
+          nowEpochMs
+        ),
         bookedSeats,
-        seatsRemaining: Math.max(0, totalSeats - occupiedCount),
+        seatsRemaining,
         createdAt: new Date(t.created_at).getTime(),
         updatedAt: new Date(t.updated_at).getTime()
       };
-    });
+    };
+
+    const allEvaluatedTrips = upcomingPool.slice(0, 60).map(mapTripRow);
+    const mappedTrips = allEvaluatedTrips.slice(0, limit);
+    const lastMinuteDeals = allEvaluatedTrips
+      .filter((tr) => tr.lastMinute?.isActive && tr.seatsRemaining > 0)
+      .slice(0, 6);
 
     // Build deduplicated active corridors from real scheduled trips
     const routeStatsMap = new Map<
@@ -214,6 +246,7 @@ export async function GET(req: Request) {
       {
         todayColombo,
         upcomingTrips: mappedTrips,
+        lastMinuteDeals,
         popularRoutes,
         nextAvailableDates
       },

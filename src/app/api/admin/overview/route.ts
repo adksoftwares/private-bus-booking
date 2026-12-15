@@ -65,6 +65,8 @@ export async function GET(req: Request) {
     let agencySettledGmv = 0;
     let agencyCommissionRetained = 0;
     let confirmedBookingsCount = 0;
+    let lastMinuteBookingsCount = 0;
+    let lastMinuteGmv = 0;
     const grossByOwner = new Map<string, number>();
     const revenueByOwner = new Map<string, number>();
     const commissionByOwner = new Map<string, number>();
@@ -80,6 +82,8 @@ export async function GET(req: Request) {
       grossAmount: number;
       ownerNetAmount: number;
       platformCommission: number;
+      commissionRate: number;
+      isLastMinuteDeal: boolean;
       settlementMode: string;
       status: string;
       createdAt: string;
@@ -91,6 +95,10 @@ export async function GET(req: Request) {
         const fares = (bk.fares || {}) as unknown as BookingFares;
         const serviceFee = Number(fares.serviceFee || 0);
         const split = computeBookingRevenueSplit(Number(bk.total_amount || 0), fares);
+        if (split.isLastMinuteDeal) {
+          lastMinuteBookingsCount += 1;
+          lastMinuteGmv += split.grossAmount;
+        }
         const settlementMode = fares.settlementMode === 'direct_merchant' ? 'direct_merchant' : 'platform_agency';
 
         totalGmv += split.grossAmount;
@@ -128,6 +136,8 @@ export async function GET(req: Request) {
             grossAmount: split.grossAmount,
             ownerNetAmount: split.ownerNetAmount,
             platformCommission: split.platformCommission,
+            commissionRate: split.commissionRate,
+            isLastMinuteDeal: split.isLastMinuteDeal,
             settlementMode,
             status: bk.status,
             createdAt: bk.created_at
@@ -204,6 +214,8 @@ export async function GET(req: Request) {
           ownerShareRate: OWNER_SHARE_RATE,
           commissionRate: PLATFORM_COMMISSION_RATE,
           confirmedBookingsCount,
+          lastMinuteBookingsCount,
+          lastMinuteGmv,
           totalOwners: formattedOwners.length,
           pendingOwnersCount: formattedOwners.filter((o) => o.status === 'pending').length,
           activeBusesCount: (buses || []).filter((b) => b.status === 'active').length,

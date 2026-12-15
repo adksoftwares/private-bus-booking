@@ -13,10 +13,15 @@ export interface PassengerDetails {
 
 export interface BookingFares {
   ticketAmount: number;
+  originalTicketAmount?: number;
   serviceFee?: number;
   platformCommission?: number;
   gatewayFee?: number;
   ownerNetAmount?: number;
+  commissionRate?: number;
+  ownerShareRate?: number;
+  isLastMinuteDeal?: boolean;
+  lastMinuteDiscountPct?: number;
   settlementMode?: 'platform_agency' | 'direct_merchant';
   total?: number;
 }

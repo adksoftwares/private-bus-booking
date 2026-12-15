@@ -99,9 +99,12 @@ export default function TripsManagementPage() {
   const [filterTab, setFilterTab] = useState<'all' | 'scheduled' | 'cancelled'>('all');
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
-  // Inline Fare Modal State
+  // Inline Fare & Last-Minute Deal Modal State
   const [fareModalTrip, setFareModalTrip] = useState<Trip | null>(null);
   const [fareInput, setFareInput] = useState('');
+  const [lmEnabledInput, setLmEnabledInput] = useState(true);
+  const [lmDiscountInput, setLmDiscountInput] = useState(15);
+  const [lmWindowInput, setLmWindowInput] = useState(180);
   const [savingFare, setSavingFare] = useState(false);
 
   // Passenger Manifest Drawer State
@@ -179,6 +182,9 @@ export default function TripsManagementPage() {
   const openFareModal = (trip: Trip) => {
     setFareModalTrip(trip);
     setFareInput(String(Number(trip.farePerSeat || trip.baseFare || 0)));
+    setLmEnabledInput(trip.lastMinuteEnabled !== false);
+    setLmDiscountInput(Number(trip.lastMinuteDiscountPct ?? 15));
+    setLmWindowInput(Number(trip.lastMinuteWindowMinutes ?? 180));
   };
 
   const handleSaveFare = async (e: React.FormEvent) => {
@@ -195,16 +201,35 @@ export default function TripsManagementPage() {
       const res = await authFetch(`/api/trips/${fareModalTrip.id}`, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ farePerSeat: newFare })
+        body: JSON.stringify({
+          farePerSeat: newFare,
+          lastMinuteEnabled: lmEnabledInput,
+          lastMinuteDiscountPct: lmDiscountInput,
+          lastMinuteWindowMinutes: lmWindowInput
+        })
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed to update fare');
       setTrips((prev) =>
         prev.map((tr) =>
-          tr.id === fareModalTrip.id ? { ...tr, baseFare: newFare, farePerSeat: newFare } : tr
+          tr.id === fareModalTrip.id
+            ? {
+                ...tr,
+                baseFare: newFare,
+                farePerSeat: newFare,
+                lastMinuteEnabled: lmEnabledInput,
+                lastMinuteDiscountPct: lmDiscountInput,
+                lastMinuteWindowMinutes: lmWindowInput
+              }
+            : tr
         )
       );
-      setNotice({ type: 'success', message: `Ticket fare updated to Rs. ${newFare.toLocaleString('en-LK')}.` });
+      setNotice({
+        type: 'success',
+        message: `Fare updated to Rs. ${newFare.toLocaleString('en-LK')} (Last-Minute Fill: ${
+          lmEnabledInput ? `${lmDiscountInput}% off, last ${Math.round(lmWindowInput / 60)}h @ 2% fee` : 'Off'
+        }).`
+      });
       setFareModalTrip(null);
     } catch (err: unknown) {
       setNotice({
@@ -492,6 +517,19 @@ export default function TripsManagementPage() {
                       >
                         {trip.status}
                       </span>
+                      {trip.lastMinuteEnabled !== false && (
+                        <span
+                          className={`text-[11px] font-black px-2.5 py-0.5 rounded-full ${
+                            trip.lastMinute?.isActive
+                              ? 'bg-amber-400 text-slate-950'
+                              : 'bg-amber-50 text-amber-800 border border-amber-200'
+                          }`}
+                        >
+                          {trip.lastMinute?.isActive
+                            ? `⚡ Last-Minute LIVE (${trip.lastMinute.countdownLabel})`
+                            : `Flash Fill: -${Number(trip.lastMinuteDiscountPct ?? 15)}% (2% Fee)`}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-2 font-black text-lg text-[#0f1b2d] mb-2">
@@ -685,6 +723,54 @@ export default function TripsManagementPage() {
                   onChange={(e) => setFareInput(e.target.value)}
                   className="w-full px-4 py-3 rounded-xl border border-slate-300 font-black text-lg text-[#0f1b2d] focus:border-[#cf6030] outline-none"
                 />
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-black text-slate-900">
+                    Last-Minute Fill (2% Commission)
+                  </span>
+                  <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={lmEnabledInput}
+                      onChange={(e) => setLmEnabledInput(e.target.checked)}
+                      className="w-4 h-4 accent-[#cf6030]"
+                    />
+                    <span>{lmEnabledInput ? 'ON' : 'OFF'}</span>
+                  </label>
+                </div>
+                {lmEnabledInput && (
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                        Window
+                      </label>
+                      <select
+                        value={lmWindowInput}
+                        onChange={(e) => setLmWindowInput(Number(e.target.value))}
+                        className="w-full px-2.5 py-2 rounded-lg border border-amber-200 bg-white text-xs font-bold"
+                      >
+                        <option value={120}>2 hrs before</option>
+                        <option value={180}>3 hrs before</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[10px] font-bold text-slate-600 uppercase mb-1">
+                        Discount (%)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={50}
+                        step="5"
+                        value={lmDiscountInput}
+                        onChange={(e) => setLmDiscountInput(Number(e.target.value))}
+                        className="w-full px-2.5 py-2 rounded-lg border border-amber-200 bg-white text-xs font-bold"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
 
               <div className="flex justify-end gap-2">

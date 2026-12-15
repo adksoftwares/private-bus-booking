@@ -76,6 +76,9 @@ interface BookingPaymentRow {
   ownerNetAmount: number;
   platformCommission: number;
   settlementMode: 'platform_agency' | 'direct_merchant';
+  isLastMinuteDeal?: boolean;
+  lastMinuteDiscountPct?: number;
+  commissionRate?: number;
   paymentId: string | null;
   status: string;
   boarded: boolean;
@@ -468,7 +471,18 @@ export default function OwnerPaymentsPage() {
                           Rs. {row.totalAmount.toLocaleString('en-LK')}
                         </td>
                         <td className="px-5 py-4 text-xs font-bold text-[#cf6030] tabular-nums">
-                          {isPaid ? `Rs. ${row.platformCommission.toLocaleString('en-LK')}` : '—'}
+                          {isPaid ? (
+                            <div>
+                              <span>Rs. {row.platformCommission.toLocaleString('en-LK')}</span>
+                              {row.isLastMinuteDeal && (
+                                <span className="block text-[10px] font-black text-amber-700">
+                                  2% Last-Minute
+                                </span>
+                              )}
+                            </div>
+                          ) : (
+                            '—'
+                          )}
                         </td>
                         <td className="px-5 py-4 font-black text-emerald-700 tabular-nums">
                           {isPaid ? `Rs. ${row.ownerNetAmount.toLocaleString('en-LK')}` : '—'}
@@ -482,7 +496,11 @@ export default function OwnerPaymentsPage() {
                                   : 'bg-slate-100 text-slate-700'
                               }`}
                             >
-                              {row.settlementMode === 'direct_merchant' ? 'Direct Bank' : 'Agency 95%'}
+                              {row.settlementMode === 'direct_merchant'
+                                ? 'Direct Bank'
+                                : row.isLastMinuteDeal
+                                  ? 'Agency 98%'
+                                  : 'Agency 95%'}
                             </span>
                           ) : (
                             <span className="text-xs text-slate-400">—</span>

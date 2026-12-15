@@ -55,6 +55,23 @@ export interface Trip {
   routeId: string;
   routeSnapshot: RouteSnapshot;
   status: 'scheduled' | 'departed' | 'completed' | 'cancelled';
+  lastMinuteEnabled?: boolean;
+  lastMinuteDiscountPct?: number;
+  lastMinuteWindowMinutes?: number;
+  lastMinuteCommissionRate?: number;
+  lastMinute?: {
+    isEnabled: boolean;
+    isActive: boolean;
+    minutesToDeparture: number | null;
+    windowMinutes: number;
+    originalFarePerSeat: number;
+    discountPct: number;
+    effectiveFarePerSeat: number;
+    savingsPerSeat: number;
+    commissionRate: number;
+    ownerShareRate: number;
+    countdownLabel: string;
+  };
   bookedSeats?: Record<string, BookedSeatInfo>;
   createdAt?: number;
   updatedAt?: number;

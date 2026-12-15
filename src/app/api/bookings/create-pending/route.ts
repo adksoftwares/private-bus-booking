@@ -59,6 +59,10 @@ export async function POST(req: Request) {
       accessToken: booking.accessToken,
       bookingType: booking.bookingType,
       amount: booking.totalAmount,
+      originalAmount: booking.originalTotalAmount,
+      isLastMinuteDeal: booking.isLastMinuteDeal,
+      lastMinuteDiscountPct: booking.lastMinuteDiscountPct,
+      commissionRate: booking.commissionRate,
       booking
     });
 

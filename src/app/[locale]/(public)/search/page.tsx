@@ -27,6 +27,7 @@ import {
 } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import { matchLocation } from '@/data/sriLankaBusStands';
+import { evaluateLastMinuteDeal } from '@/lib/last-minute';
 
 function SearchResults() {
   const searchParams = useSearchParams();
@@ -47,6 +48,7 @@ function SearchResults() {
   // Filters & Sorting
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<'all' | 'ac' | 'semi' | 'vip'>('all');
   const [selectedTimeFilter, setSelectedTimeFilter] = useState<'all' | 'morning' | 'afternoon' | 'night'>('all');
+  const [lastMinuteOnly, setLastMinuteOnly] = useState(false);
   const [sortBy, setSortBy] = useState<'time' | 'priceAsc' | 'priceDesc' | 'seats'>('time');
 
   if (prevQueryKey !== currentQueryKey) {
@@ -176,10 +178,21 @@ function SearchResults() {
       });
     }
 
+    if (lastMinuteOnly) {
+      result = result.filter((t) => {
+        const bookedCount = t.bookedSeats ? Object.keys(t.bookedSeats).length : 0;
+        const seatsLeft = Math.max(0, (t.busSnapshot?.totalSeats || 40) - bookedCount);
+        const lm = t.lastMinute || evaluateLastMinuteDeal({ ...t, seatsRemaining: seatsLeft });
+        return lm.isActive && seatsLeft > 0;
+      });
+    }
+
     // Sorting
     result.sort((a, b) => {
-      const fareA = Number(a.farePerSeat || a.baseFare || 0);
-      const fareB = Number(b.farePerSeat || b.baseFare || 0);
+      const lmA = a.lastMinute || evaluateLastMinuteDeal(a);
+      const lmB = b.lastMinute || evaluateLastMinuteDeal(b);
+      const fareA = lmA.effectiveFarePerSeat;
+      const fareB = lmB.effectiveFarePerSeat;
 
       if (sortBy === 'priceAsc') return fareA - fareB;
       if (sortBy === 'priceDesc') return fareB - fareA;
@@ -194,7 +207,7 @@ function SearchResults() {
     });
 
     return result;
-  }, [trips, selectedTypeFilter, selectedTimeFilter, sortBy]);
+  }, [trips, selectedTypeFilter, selectedTimeFilter, lastMinuteOnly, sortBy]);
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
@@ -322,6 +335,17 @@ function SearchResults() {
             >
               Night
             </button>
+            <button
+              onClick={() => setLastMinuteOnly((prev) => !prev)}
+              aria-pressed={lastMinuteOnly}
+              className={`px-3 py-1.5 rounded-xl transition cursor-pointer ${
+                lastMinuteOnly
+                  ? 'bg-amber-500 text-slate-950 shadow-xs font-black'
+                  : 'bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100'
+              }`}
+            >
+              ⚡ Last-Minute Deals
+            </button>
           </div>
 
           {/* Sort Selector */}
@@ -407,7 +431,8 @@ function SearchResults() {
             const isFillingFast = seatsLeft > 0 && seatsLeft <= 5;
             const rawLayout = (trip.busSnapshot?.seatLayout?.type || '2x2').toLowerCase();
             const busLayout = rawLayout.includes('3') ? '2x3' : rawLayout.includes('1') ? '2+1' : '2x2';
-            const individualFare = Number(trip.farePerSeat || trip.baseFare || 0);
+            const lm = trip.lastMinute || evaluateLastMinuteDeal({ ...trip, seatsRemaining: seatsLeft });
+            const individualFare = lm.effectiveFarePerSeat;
 
             // Bus-specific rating
             const busRatingInfo = trip.busId && busRatings[trip.busId] ? busRatings[trip.busId] : null;
@@ -522,7 +547,7 @@ function SearchResults() {
                     </div>
 
                     {/* Seat availability indicator */}
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className={`text-xs font-black px-2.5 py-1 rounded-lg ${
                         isFillingFast 
                           ? 'bg-red-50 text-red-700 border border-red-200' 
@@ -530,6 +555,11 @@ function SearchResults() {
                       }`}>
                         {seatsLeft} Seats Available
                       </span>
+                      {lm.isActive && seatsLeft > 0 && (
+                        <span className="text-xs font-black px-2.5 py-1 rounded-lg bg-amber-100 text-amber-900 border border-amber-300">
+                          ⚡ Last-Minute Fill ({lm.countdownLabel}) {lm.discountPct > 0 ? `• -${lm.discountPct}% OFF` : '• 2% Low Fee'}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
@@ -538,8 +568,13 @@ function SearchResults() {
                 <div className="flex flex-row md:flex-col items-center md:items-end justify-between w-full md:w-56 gap-3 border-t md:border-t-0 md:border-l border-slate-100 pt-4 md:pt-0 md:pl-6 shrink-0">
                   <div className="text-left md:text-right">
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest block">
-                      Individual Bus Fare
+                      {lm.isActive ? 'Last-Minute Seat Fare' : 'Individual Bus Fare'}
                     </span>
+                    {lm.isActive && lm.savingsPerSeat > 0 && (
+                      <span className="text-xs font-bold text-slate-400 line-through block tabular-nums">
+                        Rs. {lm.originalFarePerSeat.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                      </span>
+                    )}
                     <div className="flex items-baseline gap-1 md:justify-end">
                       <span className="text-xs font-bold text-slate-400">Rs.</span>
                       <span className="text-2xl sm:text-3xl font-black text-[#cf6030] tracking-tight tabular-nums">

@@ -5,6 +5,7 @@ import { requireOwner } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { createTripSchema, formatZodError } from '@/lib/validation/schemas';
 import { Trip, BusSnapshot, RouteSnapshot, BookedSeatInfo } from '@/types/trip';
+import { evaluateLastMinuteDeal, LAST_MINUTE_PLATFORM_COMMISSION_RATE } from '@/lib/last-minute';
 import { Json } from '@/types/database';
 
 export async function GET(req: Request) {
@@ -67,25 +68,56 @@ export async function GET(req: Request) {
       }
     }
 
-    const trips: Trip[] = (tripsData || []).map((t) => ({
-      id: t.id,
-      busId: t.bus_id,
-      ownerId: t.owner_id,
-      routeId: t.route_id || '',
-      routeSnapshot: t.route_snapshot as unknown as RouteSnapshot,
-      busSnapshot: t.bus_snapshot as unknown as BusSnapshot,
-      departureDate: t.departure_date,
-      departureTime: t.departure_time,
-      arrivalTime: t.arrival_time || undefined,
-      duration: t.duration || undefined,
-      baseFare: Number(t.base_fare),
-      farePerSeat: Number(t.fare_per_seat),
-      operatorName: t.operator_name || undefined,
-      status: t.status as Trip['status'],
-      bookedSeats: locksMap[t.id] || {},
-      createdAt: new Date(t.created_at).getTime(),
-      updatedAt: new Date(t.updated_at).getTime()
-    }));
+    const nowMs = Date.now();
+    const trips: Trip[] = (tripsData || []).map((t) => {
+      const busSnapshot = t.bus_snapshot as unknown as BusSnapshot;
+      const bookedSeats = locksMap[t.id] || {};
+      const totalSeats = Number(busSnapshot?.totalSeats || 40);
+      const seatsRemaining = Math.max(0, totalSeats - Object.keys(bookedSeats).length);
+      const lastMinuteEnabled = t.last_minute_enabled !== false;
+      const lastMinuteDiscountPct = Number(t.last_minute_discount_pct ?? 15);
+      const lastMinuteWindowMinutes = Number(t.last_minute_window_minutes ?? 180);
+      const lastMinuteCommissionRate = Number(t.last_minute_commission_rate ?? LAST_MINUTE_PLATFORM_COMMISSION_RATE);
+
+      return {
+        id: t.id,
+        busId: t.bus_id,
+        ownerId: t.owner_id,
+        routeId: t.route_id || '',
+        routeSnapshot: t.route_snapshot as unknown as RouteSnapshot,
+        busSnapshot,
+        departureDate: t.departure_date,
+        departureTime: t.departure_time,
+        arrivalTime: t.arrival_time || undefined,
+        duration: t.duration || undefined,
+        baseFare: Number(t.base_fare),
+        farePerSeat: Number(t.fare_per_seat),
+        operatorName: t.operator_name || undefined,
+        status: t.status as Trip['status'],
+        lastMinuteEnabled,
+        lastMinuteDiscountPct,
+        lastMinuteWindowMinutes,
+        lastMinuteCommissionRate,
+        lastMinute: evaluateLastMinuteDeal(
+          {
+            departureDate: t.departure_date,
+            departureTime: t.departure_time,
+            baseFare: Number(t.base_fare),
+            farePerSeat: Number(t.fare_per_seat),
+            status: t.status,
+            lastMinuteEnabled,
+            lastMinuteDiscountPct,
+            lastMinuteWindowMinutes,
+            lastMinuteCommissionRate,
+            seatsRemaining
+          },
+          nowMs
+        ),
+        bookedSeats,
+        createdAt: new Date(t.created_at).getTime(),
+        updatedAt: new Date(t.updated_at).getTime()
+      };
+    });
 
     return NextResponse.json({ trips });
   } catch (err: unknown) {
@@ -122,7 +154,10 @@ export async function POST(req: Request) {
       departureTime,
       arrivalTime = '',
       duration = '',
-      farePerSeat
+      farePerSeat,
+      lastMinuteEnabled = true,
+      lastMinuteDiscountPct = 15,
+      lastMinuteWindowMinutes = 180
     } = parseResult.data;
 
     // 3. Verify Bus exists, is active, and enforce Owner Fleet Isolation
@@ -210,6 +245,10 @@ export async function POST(req: Request) {
       fare_per_seat: finalFare,
       operator_name: busData.name,
       status: 'scheduled',
+      last_minute_enabled: Boolean(lastMinuteEnabled),
+      last_minute_discount_pct: Number(lastMinuteDiscountPct),
+      last_minute_window_minutes: Number(lastMinuteWindowMinutes),
+      last_minute_commission_rate: LAST_MINUTE_PLATFORM_COMMISSION_RATE,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     }));

@@ -10,9 +10,11 @@ import {
   Clock,
   MapPin,
   ShieldCheck,
-  Sparkles
+  Sparkles,
+  Zap
 } from 'lucide-react';
 import { formatDisplayDate } from '@/lib/date-utils';
+import { evaluateLastMinuteDeal } from '@/lib/last-minute';
 import { Trip } from '@/types/trip';
 
 interface UpcomingTripItem extends Trip {
@@ -35,6 +37,7 @@ export default function LiveHomeFeed() {
 
   const [loading, setLoading] = useState(true);
   const [upcomingTrips, setUpcomingTrips] = useState<UpcomingTripItem[]>([]);
+  const [lastMinuteDeals, setLastMinuteDeals] = useState<UpcomingTripItem[]>([]);
   const [popularRoutes, setPopularRoutes] = useState<PopularRouteItem[]>([]);
 
   useEffect(() => {
@@ -46,6 +49,7 @@ export default function LiveHomeFeed() {
         const data = await res.json();
         if (!cancelled) {
           setUpcomingTrips(data.upcomingTrips || []);
+          setLastMinuteDeals(data.lastMinuteDeals || []);
           setPopularRoutes(data.popularRoutes || []);
         }
       } catch {
@@ -62,6 +66,97 @@ export default function LiveHomeFeed() {
 
   return (
     <div className="space-y-16">
+      {/* Last-Minute Seat Filling Showcase (2-3 hrs before departure) */}
+      {!loading && lastMinuteDeals.length > 0 && (
+        <section className="rounded-3xl bg-gradient-to-br from-[#0f1b2d] via-slate-900 to-[#1e1210] p-6 sm:p-8 text-white shadow-xl border border-orange-500/20">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+            <div>
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-orange-500/20 border border-orange-400/30 text-orange-300 text-xs font-extrabold uppercase tracking-wider mb-2">
+                <Zap className="w-3.5 h-3.5 text-amber-400" />
+                Last-Minute Seat Filling (2–3 hrs Left)
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+                Flash Unsold Seats Departing Soon
+              </h2>
+              <p className="text-sm text-slate-300 mt-1">
+                Unsold seats released automatically before departure with instant discounts and low 2% platform commission.
+              </p>
+            </div>
+            <Link
+              href="/search"
+              className="inline-flex items-center gap-1.5 text-xs font-black text-amber-300 hover:text-amber-200 transition-colors shrink-0"
+            >
+              <span>Browse All Departures</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {lastMinuteDeals.map((deal) => {
+              const lm = deal.lastMinute || evaluateLastMinuteDeal({ ...deal, seatsRemaining: deal.seatsRemaining });
+              return (
+                <div
+                  key={`lm-${deal.id}`}
+                  className="bg-white/5 hover:bg-white/10 border border-white/15 rounded-2xl p-5 flex flex-col justify-between gap-4 transition-all"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1 text-[11px] font-black px-2.5 py-1 rounded-lg bg-amber-400 text-slate-950">
+                        <Clock className="w-3 h-3" />
+                        {lm.countdownLabel || 'Departing Soon'}
+                      </span>
+                      {lm.discountPct > 0 ? (
+                        <span className="text-[11px] font-black px-2.5 py-1 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">
+                          -{lm.discountPct}% OFF
+                        </span>
+                      ) : (
+                        <span className="text-[11px] font-black px-2.5 py-1 rounded-lg bg-sky-500/20 text-sky-300 border border-sky-400/30">
+                          2% Low Fee Deal
+                        </span>
+                      )}
+                    </div>
+
+                    <div>
+                      <p className="text-xs font-bold text-orange-300 truncate">
+                        {deal.operatorName || deal.busSnapshot?.name || 'Verified Coach'} &bull; {deal.busSnapshot?.regNumber}
+                      </p>
+                      <div className="flex items-center gap-2 text-base font-black text-white mt-1">
+                        <span className="truncate">{deal.routeSnapshot?.startCity}</span>
+                        <ArrowRight className="w-3.5 h-3.5 text-[#cf6030] shrink-0" />
+                        <span className="truncate">{deal.routeSnapshot?.endCity}</span>
+                      </div>
+                      <p className="text-xs text-slate-300 mt-1 font-mono">
+                        Departs {deal.departureTime} &bull; {deal.seatsRemaining} unsold seats left
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
+                    <div>
+                      {lm.savingsPerSeat > 0 && (
+                        <span className="text-xs text-slate-400 line-through block tabular-nums">
+                          Rs. {lm.originalFarePerSeat.toLocaleString('en-LK')}
+                        </span>
+                      )}
+                      <span className="text-xl font-black text-amber-300 tabular-nums">
+                        Rs. {lm.effectiveFarePerSeat.toLocaleString('en-LK')}
+                      </span>
+                    </div>
+                    <Link
+                      href={`/book/${deal.id}`}
+                      className="px-4 py-2.5 rounded-xl bg-[#cf6030] hover:bg-[#ad4825] text-white text-xs font-black transition-colors inline-flex items-center gap-1.5"
+                    >
+                      <span>Grab Seat</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Live Upcoming Departures Board */}
       <section>
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
@@ -111,7 +206,8 @@ export default function LiveHomeFeed() {
             {upcomingTrips.map((trip) => {
               const seatsLeft = trip.seatsRemaining;
               const lowSeats = seatsLeft <= 8;
-              const fare = Number(trip.farePerSeat || trip.baseFare || 0);
+              const lm = trip.lastMinute || evaluateLastMinuteDeal({ ...trip, seatsRemaining: seatsLeft });
+              const fare = lm.effectiveFarePerSeat;
 
               return (
                 <div
@@ -176,18 +272,30 @@ export default function LiveHomeFeed() {
                     </div>
                   </div>
 
-                  {/* Footer: Fare + Seats + Select CTA */}
+                    {/* Footer: Fare + Seats + Select CTA */}
                   <div className="px-5 py-3.5 bg-slate-50/80 border-t border-slate-100 flex items-center justify-between gap-3">
                     <div>
-                      <div className="text-lg font-black text-[#0f1b2d] tabular-nums">
-                        Rs. {fare.toLocaleString('en-LK')}
+                      <div className="flex items-baseline gap-1.5">
+                        <span className="text-lg font-black text-[#0f1b2d] tabular-nums">
+                          Rs. {fare.toLocaleString('en-LK')}
+                        </span>
+                        {lm.isActive && lm.savingsPerSeat > 0 && (
+                          <span className="text-xs text-slate-400 line-through tabular-nums">
+                            Rs. {lm.originalFarePerSeat.toLocaleString('en-LK')}
+                          </span>
+                        )}
                       </div>
                       <div
-                        className={`text-[11px] font-bold tabular-nums ${
-                          lowSeats ? 'text-amber-600' : 'text-emerald-700'
+                        className={`text-[11px] font-bold tabular-nums flex items-center gap-1.5 ${
+                          lm.isActive ? 'text-[#cf6030]' : lowSeats ? 'text-amber-600' : 'text-emerald-700'
                         }`}
                       >
-                        {seatsLeft} {tHero('seatsLeft')}
+                        <span>{seatsLeft} {tHero('seatsLeft')}</span>
+                        {lm.isActive && (
+                          <span className="px-1.5 py-0.5 rounded bg-orange-100 text-[#ad4825] text-[10px] font-black">
+                            {lm.discountPct > 0 ? `-${lm.discountPct}% Flash` : lm.countdownLabel}
+                          </span>
+                        )}
                       </div>
                     </div>
 

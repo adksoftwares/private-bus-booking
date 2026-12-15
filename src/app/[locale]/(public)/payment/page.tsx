@@ -205,7 +205,7 @@ export default function PaymentPage() {
       const notifyUrl = `${window.location.origin}/api/payhere/notify`;
 
       const paymentObj = {
-        sandbox: process.env.NEXT_PUBLIC_PAYHERE_SANDBOX === 'true',
+        sandbox: Boolean(hashData.sandbox ?? (process.env.NEXT_PUBLIC_PAYHERE_SANDBOX === 'true')),
         merchant_id: merchantId,
         return_url: returnUrl,
         cancel_url: window.location.href,

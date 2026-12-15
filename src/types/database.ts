@@ -54,6 +54,16 @@ export interface Database {
           address: string | null;
           status: string;
           registered_at: string;
+          settlement_mode: string;
+          direct_settlement_status: string;
+          payhere_merchant_id: string | null;
+          payhere_merchant_secret_enc: string | null;
+          payhere_sandbox: boolean;
+          bank_name: string | null;
+          bank_branch: string | null;
+          bank_account_name: string | null;
+          bank_account_number: string | null;
+          settlement_verified_at: string | null;
         };
         Insert: {
           id: string;
@@ -64,6 +74,16 @@ export interface Database {
           address?: string | null;
           status?: string;
           registered_at?: string;
+          settlement_mode?: string;
+          direct_settlement_status?: string;
+          payhere_merchant_id?: string | null;
+          payhere_merchant_secret_enc?: string | null;
+          payhere_sandbox?: boolean;
+          bank_name?: string | null;
+          bank_branch?: string | null;
+          bank_account_name?: string | null;
+          bank_account_number?: string | null;
+          settlement_verified_at?: string | null;
         };
         Update: {
           id?: string;
@@ -74,6 +94,16 @@ export interface Database {
           address?: string | null;
           status?: string;
           registered_at?: string;
+          settlement_mode?: string;
+          direct_settlement_status?: string;
+          payhere_merchant_id?: string | null;
+          payhere_merchant_secret_enc?: string | null;
+          payhere_sandbox?: boolean;
+          bank_name?: string | null;
+          bank_branch?: string | null;
+          bank_account_name?: string | null;
+          bank_account_number?: string | null;
+          settlement_verified_at?: string | null;
         };
         Relationships: [];
       };
@@ -370,6 +400,8 @@ export interface Database {
           provider: string;
           payhere_payment_id: string | null;
           payment_method: string | null;
+          settlement_mode: string;
+          merchant_id: string | null;
           raw_notification: Json | null;
           created_at: string;
           updated_at: string;
@@ -384,6 +416,8 @@ export interface Database {
           provider?: string;
           payhere_payment_id?: string | null;
           payment_method?: string | null;
+          settlement_mode?: string;
+          merchant_id?: string | null;
           raw_notification?: Json | null;
           created_at?: string;
           updated_at?: string;
@@ -398,6 +432,8 @@ export interface Database {
           provider?: string;
           payhere_payment_id?: string | null;
           payment_method?: string | null;
+          settlement_mode?: string;
+          merchant_id?: string | null;
           raw_notification?: Json | null;
           created_at?: string;
           updated_at?: string;
@@ -786,6 +822,8 @@ export interface Database {
           p_currency: string;
           p_status_code: string;
           p_raw_payload?: Json;
+          p_settlement_mode?: string;
+          p_merchant_id?: string | null;
         };
         Returns: Json;
       };

@@ -4,6 +4,7 @@ import { SEAT_LOCK_DURATION_MS, DEFAULT_CURRENCY, MAX_SEATS_PER_BOOKING } from '
 import { Booking, BookingType } from '@/types/booking';
 import { Trip } from '@/types/trip';
 import { AuthenticatedUser, HttpError, logAudit } from '@/lib/auth-server';
+import { decryptMerchantSecret } from '@/lib/merchant-vault';
 import { Json } from '@/types/database';
 
 export interface CreateBookingParams {
@@ -498,20 +499,54 @@ export async function cancelBooking(
 export async function processPayHereNotification(params: PaymentNotificationParams) {
   const { merchantId, orderId, paymentId, payhereAmount, payhereCurrency, statusCode, md5sig } = params;
 
-  const expectedMerchantId = process.env.NEXT_PUBLIC_PAYHERE_MERCHANT_ID || process.env.PAYHERE_MERCHANT_ID || '';
-  const merchantSecret = process.env.PAYHERE_SECRET || '';
+  const supabase = getSupabaseAdminClient();
+  const expectedPlatformMerchantId = process.env.NEXT_PUBLIC_PAYHERE_MERCHANT_ID || process.env.PAYHERE_MERCHANT_ID || '';
+  const platformSecret = process.env.PAYHERE_SECRET || '';
 
-  if (!expectedMerchantId || !merchantSecret) {
-    throw new HttpError(500, 'PayHere payment configuration is incomplete.');
+  // Resolve whether this order belongs to an Operator with Verified Direct Bank Settlement
+  let activeSecret = platformSecret;
+  let settlementMode: 'direct_merchant' | 'platform_agency' = 'platform_agency';
+
+  const { data: bookingMeta } = await supabase
+    .from('bookings')
+    .select('owner_id')
+    .eq('id', orderId)
+    .maybeSingle();
+
+  let matchedDirectOwner = false;
+  if (bookingMeta?.owner_id) {
+    const { data: ownerRow } = await supabase
+      .from('owners')
+      .select('status, settlement_mode, direct_settlement_status, payhere_merchant_id, payhere_merchant_secret_enc')
+      .eq('id', bookingMeta.owner_id)
+      .maybeSingle();
+
+    if (
+      ownerRow &&
+      ownerRow.status === 'active' &&
+      ownerRow.direct_settlement_status === 'verified' &&
+      ownerRow.payhere_merchant_id &&
+      ownerRow.payhere_merchant_secret_enc &&
+      merchantId === ownerRow.payhere_merchant_id
+    ) {
+      activeSecret = decryptMerchantSecret(ownerRow.payhere_merchant_secret_enc);
+      settlementMode = 'direct_merchant';
+      matchedDirectOwner = true;
+    }
   }
 
-  if (merchantId !== expectedMerchantId) {
-    throw new HttpError(400, 'Merchant ID mismatch');
+  if (!matchedDirectOwner) {
+    if (!expectedPlatformMerchantId || !platformSecret) {
+      throw new HttpError(500, 'PayHere payment configuration is incomplete.');
+    }
+    if (merchantId !== expectedPlatformMerchantId) {
+      throw new HttpError(400, 'Merchant ID mismatch');
+    }
   }
 
   // Timing-safe normalized PayHere md5sig verification
   const normalizedSig = (md5sig || '').trim().toUpperCase();
-  const hashedSecret = crypto.createHash('md5').update(merchantSecret).digest('hex').toUpperCase();
+  const hashedSecret = crypto.createHash('md5').update(activeSecret).digest('hex').toUpperCase();
   const hashString = `${merchantId}${orderId}${payhereAmount}${payhereCurrency}${statusCode}${hashedSecret}`;
   const localHash = crypto.createHash('md5').update(hashString).digest('hex').toUpperCase();
 
@@ -525,7 +560,6 @@ export async function processPayHereNotification(params: PaymentNotificationPara
     throw new HttpError(400, 'Currency mismatch. Only LKR payments are supported.');
   }
 
-  const supabase = getSupabaseAdminClient();
   const parsedAmount = parseFloat(payhereAmount);
 
   // Authoritative PostgreSQL atomic transaction
@@ -535,7 +569,9 @@ export async function processPayHereNotification(params: PaymentNotificationPara
     p_amount: parsedAmount,
     p_currency: payhereCurrency,
     p_status_code: statusCode,
-    p_raw_payload: params as unknown as Json
+    p_raw_payload: params as unknown as Json,
+    p_settlement_mode: settlementMode,
+    p_merchant_id: merchantId
   });
 
   if (rpcError) {

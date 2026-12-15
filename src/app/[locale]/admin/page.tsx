@@ -24,6 +24,10 @@ interface AdminSummary {
   totalServiceFees: number;
   totalCommission: number;
   ownerNetTotal: number;
+  directSettledGmv: number;
+  directCommissionReceivable: number;
+  agencySettledGmv: number;
+  agencyCommissionRetained: number;
   confirmedBookingsCount: number;
   totalOwners: number;
   pendingOwnersCount: number;
@@ -42,6 +46,12 @@ interface AdminOwner {
   address: string;
   status: 'pending' | 'active' | 'suspended';
   registeredAt: string;
+  settlementMode: string;
+  directSettlementStatus: string;
+  payhereMerchantId: string;
+  payhereSandbox: boolean;
+  bankName: string;
+  maskedAccountNumber: string;
   busCount: number;
   tripCount: number;
   confirmedBookingsCount: number;
@@ -61,6 +71,7 @@ interface AdminTransaction {
   grossAmount: number;
   ownerNetAmount: number;
   platformCommission: number;
+  settlementMode: string;
   status: string;
   createdAt: string;
 }
@@ -141,6 +152,41 @@ export default function AdminDashboardPage() {
       setNotice({
         type: 'error',
         message: err instanceof Error ? err.message : 'Failed to update operator'
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleSettlementAction = async (
+    ownerId: string,
+    action: 'verify_direct_settlement' | 'reject_direct_settlement'
+  ) => {
+    setBusyId(ownerId);
+    setNotice(null);
+    try {
+      const res = await authFetch('/api/admin/overview', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action,
+          targetId: ownerId
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to update direct settlement status');
+      setNotice({
+        type: 'success',
+        message:
+          action === 'verify_direct_settlement'
+            ? 'Direct Bank Settlement verified and activated for this operator.'
+            : 'Direct Bank Settlement disabled; operator reverted to Platform Agency settlement.'
+      });
+      void loadOverview();
+    } catch (err: unknown) {
+      setNotice({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to update direct settlement status'
       });
     } finally {
       setBusyId(null);
@@ -368,6 +414,7 @@ export default function AdminDashboardPage() {
                       <th className="px-5 py-3.5">Contact & NIC</th>
                       <th className="px-5 py-3.5">Fleet / Trips</th>
                       <th className="px-5 py-3.5">Owner (95%) / Admin (5%)</th>
+                      <th className="px-5 py-3.5">Settlement / Bank</th>
                       <th className="px-5 py-3.5">Status</th>
                       <th className="px-5 py-3.5 text-right">Actions</th>
                     </tr>
@@ -400,6 +447,35 @@ export default function AdminDashboardPage() {
                           <div className="text-[11px] text-slate-400">
                             Gross: Rs. {(owner.grossRevenue || 0).toLocaleString('en-LK')}
                           </div>
+                        </td>
+                        <td className="px-5 py-4 text-xs">
+                          <span
+                            className={`inline-flex px-2 py-0.5 rounded-full font-black ${
+                              owner.settlementMode === 'direct_merchant' &&
+                              owner.directSettlementStatus === 'verified'
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : owner.directSettlementStatus === 'pending_verification'
+                                ? 'bg-amber-100 text-amber-800'
+                                : 'bg-slate-100 text-slate-700'
+                            }`}
+                          >
+                            {owner.settlementMode === 'direct_merchant' &&
+                            owner.directSettlementStatus === 'verified'
+                              ? 'Direct Bank Verified'
+                              : owner.directSettlementStatus === 'pending_verification'
+                              ? 'Pending Direct Verify'
+                              : 'Agency Escrow'}
+                          </span>
+                          {owner.payhereMerchantId && (
+                            <div className="font-mono text-slate-500 mt-1">
+                              MID: {owner.payhereMerchantId}
+                            </div>
+                          )}
+                          {owner.bankName && (
+                            <div className="text-slate-400">
+                              {owner.bankName} {owner.maskedAccountNumber}
+                            </div>
+                          )}
                         </td>
                         <td className="px-5 py-4">
                           <span
@@ -436,6 +512,26 @@ export default function AdminDashboardPage() {
                               Suspend
                             </button>
                           )}
+                          {owner.payhereMerchantId && owner.directSettlementStatus !== 'verified' && (
+                            <button
+                              type="button"
+                              disabled={busyId === owner.id}
+                              onClick={() => void handleSettlementAction(owner.id, 'verify_direct_settlement')}
+                              className="px-3 py-1.5 rounded-lg bg-[#0f1b2d] hover:bg-[#182942] text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              Verify Direct Bank
+                            </button>
+                          )}
+                          {owner.settlementMode === 'direct_merchant' && owner.directSettlementStatus === 'verified' && (
+                            <button
+                              type="button"
+                              disabled={busyId === owner.id}
+                              onClick={() => void handleSettlementAction(owner.id, 'reject_direct_settlement')}
+                              className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              Disable Direct
+                            </button>
+                          )}
                         </td>
                       </tr>
                     ))}
@@ -450,8 +546,8 @@ export default function AdminDashboardPage() {
         {tab === 'revenue' && (
           <div className="space-y-4">
             {summary && (
-              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold mb-2.5">
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
                   <span className="text-[#0f1b2d]">
                     Platform Revenue Split (GMV: Rs. {summary.totalGmv.toLocaleString('en-LK')})
                   </span>
@@ -469,6 +565,20 @@ export default function AdminDashboardPage() {
                   <div className="h-full bg-[#0f1b2d] w-[95%]" />
                   <div className="h-full bg-emerald-600 w-[5%]" />
                 </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs">
+                  <div className="p-3 rounded-xl bg-emerald-50/70 border border-emerald-200/80 flex justify-between">
+                    <span className="font-bold text-emerald-900">Direct Bank Settled (100% sent to Owner)</span>
+                    <span className="font-black text-emerald-700 tabular-nums">
+                      GMV Rs. {(summary.directSettledGmv || 0).toLocaleString('en-LK')} &bull; 5% Due: Rs. {(summary.directCommissionReceivable || 0).toLocaleString('en-LK')}
+                    </span>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex justify-between">
+                    <span className="font-bold text-slate-700">Agency Escrow Settled (95% Payout Due)</span>
+                    <span className="font-black text-[#0f1b2d] tabular-nums">
+                      GMV Rs. {(summary.agencySettledGmv || 0).toLocaleString('en-LK')} &bull; 5% Fee: Rs. {(summary.agencyCommissionRetained || 0).toLocaleString('en-LK')}
+                    </span>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -481,13 +591,14 @@ export default function AdminDashboardPage() {
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
                     <thead className="bg-slate-50 border-b border-slate-200 text-xs font-black uppercase text-slate-500">
-                      <tr>
+                      <tr className="bg-slate-50 border-b border-slate-200 text-xs font-black uppercase text-slate-500">
                         <th className="px-5 py-3.5">Booking Ref</th>
                         <th className="px-5 py-3.5">Bus Operator</th>
                         <th className="px-5 py-3.5">Passenger & Route</th>
                         <th className="px-5 py-3.5">Gross (100%)</th>
                         <th className="px-5 py-3.5">Owner (95%)</th>
                         <th className="px-5 py-3.5">Super Admin (5%)</th>
+                        <th className="px-5 py-3.5">Settlement</th>
                         <th className="px-5 py-3.5">Status</th>
                       </tr>
                     </thead>
@@ -515,6 +626,17 @@ export default function AdminDashboardPage() {
                           </td>
                           <td className="px-5 py-4 font-black text-emerald-700 tabular-nums">
                             Rs. {tx.platformCommission.toLocaleString('en-LK')}
+                          </td>
+                          <td className="px-5 py-4">
+                            <span
+                              className={`inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold ${
+                                tx.settlementMode === 'direct_merchant'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : 'bg-slate-100 text-slate-700'
+                              }`}
+                            >
+                              {tx.settlementMode === 'direct_merchant' ? 'Direct Bank' : 'Agency'}
+                            </span>
                           </td>
                           <td className="px-5 py-4">
                             <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-black capitalize bg-emerald-100 text-emerald-800">

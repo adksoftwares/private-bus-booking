@@ -4,6 +4,7 @@ import { invalidateAuthUserCache, logAudit, requireAdmin } from '@/lib/auth-serv
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { adminActionSchema, formatZodError } from '@/lib/validation/schemas';
 import { computeBookingRevenueSplit, OWNER_SHARE_RATE, PLATFORM_COMMISSION_RATE } from '@/lib/revenue';
+import { maskBankAccountNumber } from '@/lib/merchant-vault';
 import { BookingFares } from '@/types/booking';
 
 export async function GET(req: Request) {
@@ -19,7 +20,10 @@ export async function GET(req: Request) {
       { data: bookings },
       { data: refunds, error: refundsErr }
     ] = await Promise.all([
-      admin.from('owners').select('*').order('registered_at', { ascending: false }),
+      admin
+        .from('owners')
+        .select('id, name, email, phone, nic, address, status, registered_at, settlement_mode, direct_settlement_status, payhere_merchant_id, payhere_sandbox, bank_name, bank_branch, bank_account_name, bank_account_number, settlement_verified_at')
+        .order('registered_at', { ascending: false }),
       admin.from('buses').select('id, owner_id, status'),
       admin.from('trips').select('id, owner_id, status'),
       admin
@@ -56,6 +60,10 @@ export async function GET(req: Request) {
     let totalCommission = 0;
     let totalServiceFees = 0;
     let ownerNetTotal = 0;
+    let directSettledGmv = 0;
+    let directCommissionReceivable = 0;
+    let agencySettledGmv = 0;
+    let agencyCommissionRetained = 0;
     let confirmedBookingsCount = 0;
     const grossByOwner = new Map<string, number>();
     const revenueByOwner = new Map<string, number>();
@@ -72,6 +80,7 @@ export async function GET(req: Request) {
       grossAmount: number;
       ownerNetAmount: number;
       platformCommission: number;
+      settlementMode: string;
       status: string;
       createdAt: string;
     }> = [];
@@ -82,11 +91,20 @@ export async function GET(req: Request) {
         const fares = (bk.fares || {}) as unknown as BookingFares;
         const serviceFee = Number(fares.serviceFee || 0);
         const split = computeBookingRevenueSplit(Number(bk.total_amount || 0), fares);
+        const settlementMode = fares.settlementMode === 'direct_merchant' ? 'direct_merchant' : 'platform_agency';
 
         totalGmv += split.grossAmount;
         totalServiceFees += serviceFee;
         totalCommission += Math.max(0, split.platformCommission - serviceFee);
         ownerNetTotal += split.ownerNetAmount;
+
+        if (settlementMode === 'direct_merchant') {
+          directSettledGmv += split.grossAmount;
+          directCommissionReceivable += split.platformCommission;
+        } else {
+          agencySettledGmv += split.grossAmount;
+          agencyCommissionRetained += split.platformCommission;
+        }
 
         grossByOwner.set(bk.owner_id, (grossByOwner.get(bk.owner_id) || 0) + split.grossAmount);
         revenueByOwner.set(bk.owner_id, (revenueByOwner.get(bk.owner_id) || 0) + split.ownerNetAmount);
@@ -110,6 +128,7 @@ export async function GET(req: Request) {
             grossAmount: split.grossAmount,
             ownerNetAmount: split.ownerNetAmount,
             platformCommission: split.platformCommission,
+            settlementMode,
             status: bk.status,
             createdAt: bk.created_at
           });
@@ -126,6 +145,12 @@ export async function GET(req: Request) {
       address: o.address || '',
       status: o.status,
       registeredAt: o.registered_at,
+      settlementMode: o.settlement_mode,
+      directSettlementStatus: o.direct_settlement_status,
+      payhereMerchantId: o.payhere_merchant_id || '',
+      payhereSandbox: Boolean(o.payhere_sandbox),
+      bankName: o.bank_name || '',
+      maskedAccountNumber: maskBankAccountNumber(o.bank_account_number),
       busCount: busCountByOwner.get(o.id) || 0,
       tripCount: tripCountByOwner.get(o.id) || 0,
       confirmedBookingsCount: confirmedCountByOwner.get(o.id) || 0,
@@ -172,6 +197,10 @@ export async function GET(req: Request) {
           totalServiceFees,
           totalCommission,
           ownerNetTotal,
+          directSettledGmv,
+          directCommissionReceivable,
+          agencySettledGmv,
+          agencyCommissionRetained,
           ownerShareRate: OWNER_SHARE_RATE,
           commissionRate: PLATFORM_COMMISSION_RATE,
           confirmedBookingsCount,
@@ -254,6 +283,61 @@ export async function PATCH(req: Request) {
       if (error) throw error;
 
       await logAudit('ADMIN_REFUND_COMPLETED', 'refund', targetId, {}, authUser.uid, authUser.role);
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === 'verify_direct_settlement') {
+      const { data: ownerRow, error: fetchErr } = await admin
+        .from('owners')
+        .select('id, payhere_merchant_id, payhere_merchant_secret_enc')
+        .eq('id', targetId)
+        .maybeSingle();
+
+      if (fetchErr || !ownerRow) {
+        return NextResponse.json({ error: 'Operator not found' }, { status: 404 });
+      }
+      if (!ownerRow.payhere_merchant_id || !ownerRow.payhere_merchant_secret_enc) {
+        return NextResponse.json(
+          { error: 'Operator must configure PayHere Client Merchant ID and Secret before verification.' },
+          { status: 400 }
+        );
+      }
+
+      const { error } = await admin
+        .from('owners')
+        .update({
+          settlement_mode: 'direct_merchant',
+          direct_settlement_status: 'verified',
+          settlement_verified_at: new Date().toISOString()
+        })
+        .eq('id', targetId);
+
+      if (error) throw error;
+
+      await logAudit(
+        'ADMIN_DIRECT_SETTLEMENT_VERIFIED',
+        'owner',
+        targetId,
+        { payhereMerchantId: ownerRow.payhere_merchant_id },
+        authUser.uid,
+        authUser.role
+      );
+      return NextResponse.json({ success: true });
+    }
+
+    if (action === 'reject_direct_settlement') {
+      const { error } = await admin
+        .from('owners')
+        .update({
+          settlement_mode: 'platform_agency',
+          direct_settlement_status: 'rejected',
+          settlement_verified_at: null
+        })
+        .eq('id', targetId);
+
+      if (error) throw error;
+
+      await logAudit('ADMIN_DIRECT_SETTLEMENT_REJECTED', 'owner', targetId, {}, authUser.uid, authUser.role);
       return NextResponse.json({ success: true });
     }
 

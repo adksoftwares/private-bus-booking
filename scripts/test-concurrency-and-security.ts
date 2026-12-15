@@ -36,6 +36,7 @@ import { sanitizeRedirectPath } from '../src/lib/url-safety';
 import { getClientIp } from '../src/lib/rate-limiter';
 import { buildCspHeader } from '../src/lib/csp';
 import { computeBookingRevenueSplit, OWNER_SHARE_RATE, PLATFORM_COMMISSION_RATE } from '../src/lib/revenue';
+import { encryptMerchantSecret, decryptMerchantSecret, maskBankAccountNumber } from '../src/lib/merchant-vault';
 import fs from 'fs';
 import path from 'path';
 
@@ -1714,6 +1715,37 @@ async function runTestSuite() {
 
   const splitSql = fs.readFileSync(path.join(rootDir, 'supabase/migrations/20261215_revenue_split_95_5.sql'), 'utf8');
   assert(splitSql.includes('v_ticket_amount * 0.05') && splitSql.includes('v_gateway_fee := 0.00'), 'SQL migration enforces 5% platform fee with 0 extra gateway fee');
+
+  // ----------------------------------------------------
+  // SUITE 30: Direct Bank Settlement & AES-256-GCM Merchant Vault
+  // ----------------------------------------------------
+  console.log('\n--- Suite 30: Direct Bank Settlement & Merchant Vault Security ---');
+
+  const rawMerchantSecret = '4U2s9SecretPayHereClientKey';
+  const encrypted = encryptMerchantSecret(rawMerchantSecret);
+  assert(encrypted.startsWith('v1:') && !encrypted.includes(rawMerchantSecret), 'Encrypts PayHere Client Merchant Secret at rest (v1 AES-256-GCM)');
+  assert(decryptMerchantSecret(encrypted) === rawMerchantSecret, 'Decrypts PayHere Client Merchant Secret accurately on server');
+
+  const parts = encrypted.split(':');
+  const tamperedTag = `${parts[0]}:${parts[1]}:${'f'.repeat(32)}:${parts[3]}`;
+  let decryptFailed = false;
+  try {
+    decryptMerchantSecret(tamperedTag);
+  } catch {
+    decryptFailed = true;
+  }
+  assert(decryptFailed, 'Rejects tampered AES-GCM auth tag on merchant secret');
+  assert(maskBankAccountNumber('8001234567') === '•••• 4567', 'Masks owner bank account number cleanly to last 4 digits');
+
+  const vaultSrc = fs.readFileSync(path.join(rootDir, 'src/lib/merchant-vault.ts'), 'utf8');
+  assert(!vaultSrc.includes('PAYHERE_SECRET') && !vaultSrc.includes('SUPABASE_SERVICE_ROLE_KEY'), 'merchant-vault.ts does not fall back to PAYHERE_SECRET or SUPABASE_SERVICE_ROLE_KEY');
+
+  const settlementMigrationSql = fs.readFileSync(path.join(rootDir, 'supabase/migrations/20261215_direct_bank_settlement.sql'), 'utf8');
+  assert(
+    settlementMigrationSql.includes('REVOKE ALL ON TABLE public.owners FROM PUBLIC, anon, authenticated') &&
+      settlementMigrationSql.includes('ENABLE ROW LEVEL SECURITY'),
+    '20261215_direct_bank_settlement.sql enables RLS and locks down public.owners privileges'
+  );
 
   // ----------------------------------------------------
   // TEST SUMMARY

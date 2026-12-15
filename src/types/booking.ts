@@ -17,6 +17,7 @@ export interface BookingFares {
   platformCommission?: number;
   gatewayFee?: number;
   ownerNetAmount?: number;
+  settlementMode?: 'platform_agency' | 'direct_merchant';
   total?: number;
 }
 

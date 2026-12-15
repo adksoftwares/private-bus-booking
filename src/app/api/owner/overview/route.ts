@@ -3,6 +3,7 @@ import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { requireOwner } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { computeBookingRevenueSplit, OWNER_SHARE_RATE, PLATFORM_COMMISSION_RATE } from '@/lib/revenue';
+import { maskBankAccountNumber } from '@/lib/merchant-vault';
 import { BookingFares } from '@/types/booking';
 
 export async function GET(req: Request) {
@@ -22,7 +23,11 @@ export async function GET(req: Request) {
       { data: contacts },
       { data: bookings, error: bookingsErr }
     ] = await Promise.all([
-      admin.from('owners').select('*').eq('id', targetOwnerId).maybeSingle(),
+      admin
+        .from('owners')
+        .select('id, name, email, phone, status, settlement_mode, direct_settlement_status, payhere_merchant_id, payhere_sandbox, bank_name, bank_branch, bank_account_name, bank_account_number, settlement_verified_at')
+        .eq('id', targetOwnerId)
+        .maybeSingle(),
       admin.from('buses').select('id, status').eq('owner_id', targetOwnerId),
       admin.from('trips').select('id, status, departure_date, departure_time, route_snapshot').eq('owner_id', targetOwnerId),
       admin.from('staff').select('id, status').eq('owner_id', targetOwnerId),
@@ -40,6 +45,10 @@ export async function GET(req: Request) {
     let grossTicketRevenue = 0;
     let ownerNetRevenue = 0;
     let platformFees = 0;
+    let directGrossRevenue = 0;
+    let directCommissionOwed = 0;
+    let agencyGrossRevenue = 0;
+    let agencyOwnerPayoutDue = 0;
     let confirmedBookings = 0;
     let boardedPassengers = 0;
     let pendingBookings = 0;
@@ -81,16 +90,25 @@ export async function GET(req: Request) {
       }
 
       if (b.status === 'confirmed' || b.status === 'boarded') {
+        const fares = (b.fares || {}) as unknown as BookingFares;
         const split = computeBookingRevenueSplit(
           Number(b.total_amount || 0),
-          (b.fares || {}) as unknown as BookingFares
+          fares
         );
+        const settlementMode = fares.settlementMode === 'direct_merchant' ? 'direct_merchant' : 'platform_agency';
         const seatsLen = Array.isArray(b.seats) ? b.seats.length : 0;
 
         confirmedBookings += 1;
         grossTicketRevenue += split.grossAmount;
         ownerNetRevenue += split.ownerNetAmount;
         platformFees += split.platformCommission;
+        if (settlementMode === 'direct_merchant') {
+          directGrossRevenue += split.grossAmount;
+          directCommissionOwed += split.platformCommission;
+        } else {
+          agencyGrossRevenue += split.grossAmount;
+          agencyOwnerPayoutDue += split.ownerNetAmount;
+        }
         if (b.boarded || b.status === 'boarded') {
           boardedPassengers += seatsLen || 1;
         }
@@ -131,10 +149,12 @@ export async function GET(req: Request) {
       .sort((a, b) => (b.departureDate || '').localeCompare(a.departureDate || ''));
 
     const recentBookings = (bookings || []).slice(0, 50).map((b) => {
+      const fares = (b.fares || {}) as unknown as BookingFares;
       const split = computeBookingRevenueSplit(
         Number(b.total_amount || 0),
-        (b.fares || {}) as unknown as BookingFares
+        fares
       );
+      const settlementMode = fares.settlementMode === 'direct_merchant' ? 'direct_merchant' : 'platform_agency';
       const snap = (b.trip_snapshot || {}) as {
         departureDate?: string;
         routeSnapshot?: { startCity?: string; endCity?: string };
@@ -157,6 +177,7 @@ export async function GET(req: Request) {
         totalAmount: split.grossAmount,
         ownerNetAmount: split.ownerNetAmount,
         platformCommission: split.platformCommission,
+        settlementMode,
         paymentId: b.payment_id || null,
         status: b.status,
         boarded: Boolean(b.boarded),
@@ -172,7 +193,16 @@ export async function GET(req: Request) {
               name: ownerRow.name,
               email: ownerRow.email,
               phone: ownerRow.phone,
-              status: ownerRow.status
+              status: ownerRow.status,
+              settlementMode: ownerRow.settlement_mode,
+              directSettlementStatus: ownerRow.direct_settlement_status,
+              payhereMerchantId: ownerRow.payhere_merchant_id || '',
+              payhereSandbox: Boolean(ownerRow.payhere_sandbox),
+              bankName: ownerRow.bank_name || '',
+              bankBranch: ownerRow.bank_branch || '',
+              bankAccountName: ownerRow.bank_account_name || '',
+              maskedAccountNumber: maskBankAccountNumber(ownerRow.bank_account_number),
+              settlementVerifiedAt: ownerRow.settlement_verified_at
             }
           : null,
         summary: {
@@ -192,6 +222,10 @@ export async function GET(req: Request) {
           grossTicketRevenue,
           ownerNetRevenue,
           platformFees,
+          directGrossRevenue,
+          directCommissionOwed,
+          agencyGrossRevenue,
+          agencyOwnerPayoutDue,
           ownerShareRate: OWNER_SHARE_RATE,
           commissionRate: PLATFORM_COMMISSION_RATE
         },

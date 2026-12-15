@@ -180,9 +180,25 @@ export const assignTripStaffSchema = z.object({
 });
 
 export const adminActionSchema = z.object({
-  action: z.enum(['update_owner_status', 'complete_refund']),
+  action: z.enum([
+    'update_owner_status',
+    'complete_refund',
+    'verify_direct_settlement',
+    'reject_direct_settlement'
+  ]),
   targetId: z.string().trim().min(1, 'Target ID is required'),
   status: z.enum(['pending', 'active', 'suspended']).optional()
+});
+
+export const ownerSettlementSchema = z.object({
+  settlementMode: z.enum(['platform_agency', 'direct_merchant']),
+  bankName: z.string().trim().max(100).optional().default(''),
+  bankBranch: z.string().trim().max(100).optional().default(''),
+  bankAccountName: z.string().trim().max(120).optional().default(''),
+  bankAccountNumber: z.string().trim().max(40).optional().default(''),
+  payhereMerchantId: z.string().trim().max(40).optional().default(''),
+  payhereMerchantSecret: z.string().trim().max(128).optional().default(''),
+  payhereSandbox: z.boolean().optional().default(false)
 });
 
 export function formatZodError(error: z.ZodError): string {

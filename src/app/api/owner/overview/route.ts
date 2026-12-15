@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { requireOwner } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
+import { computeBookingRevenueSplit, OWNER_SHARE_RATE, PLATFORM_COMMISSION_RATE } from '@/lib/revenue';
 import { BookingFares } from '@/types/booking';
 
 export async function GET(req: Request) {
@@ -23,12 +24,12 @@ export async function GET(req: Request) {
     ] = await Promise.all([
       admin.from('owners').select('*').eq('id', targetOwnerId).maybeSingle(),
       admin.from('buses').select('id, status').eq('owner_id', targetOwnerId),
-      admin.from('trips').select('id, status, departure_date').eq('owner_id', targetOwnerId),
+      admin.from('trips').select('id, status, departure_date, departure_time, route_snapshot').eq('owner_id', targetOwnerId),
       admin.from('staff').select('id, status').eq('owner_id', targetOwnerId),
       admin.from('owner_contacts').select('id, active').eq('owner_id', targetOwnerId),
       admin
         .from('bookings')
-        .select('id, booking_reference, trip_id, passenger_name, passenger_phone, seats, total_amount, fares, status, boarded, created_at')
+        .select('id, booking_reference, trip_id, passenger_name, passenger_phone, seats, total_amount, fares, status, boarded, payment_id, trip_snapshot, created_at')
         .eq('owner_id', targetOwnerId)
         .order('created_at', { ascending: false })
         .limit(500)
@@ -41,6 +42,21 @@ export async function GET(req: Request) {
     let platformFees = 0;
     let confirmedBookings = 0;
     let boardedPassengers = 0;
+    let pendingBookings = 0;
+    let pendingGrossAmount = 0;
+    let cancelledBookings = 0;
+    let disputedBookings = 0;
+
+    const tripMetaMap = new Map<string, { routeLabel: string; departureDate: string; departureTime: string; status: string }>();
+    for (const t of trips || []) {
+      const rs = (t.route_snapshot || {}) as { startCity?: string; endCity?: string };
+      tripMetaMap.set(t.id, {
+        routeLabel: rs.startCity && rs.endCity ? `${rs.startCity} → ${rs.endCity}` : t.id,
+        departureDate: t.departure_date,
+        departureTime: t.departure_time,
+        status: t.status
+      });
+    }
 
     const tripStats: Record<
       string,
@@ -49,22 +65,32 @@ export async function GET(req: Request) {
         bookingsCount: number;
         boardedCount: number;
         grossRevenue: number;
+        platformCommission: number;
         ownerNetRevenue: number;
       }
     > = {};
 
     for (const b of bookings || []) {
+      if (b.status === 'pending') {
+        pendingBookings += 1;
+        pendingGrossAmount += Number(b.total_amount || 0);
+      } else if (b.status === 'cancelled') {
+        cancelledBookings += 1;
+      } else if (b.status === 'disputed') {
+        disputedBookings += 1;
+      }
+
       if (b.status === 'confirmed' || b.status === 'boarded') {
-        const fares = (b.fares || {}) as unknown as BookingFares;
-        const ticketAmount = Number(fares.ticketAmount ?? b.total_amount ?? 0);
-        const fee = Number((fares.serviceFee ?? 0) + (fares.platformCommission ?? 0));
-        const net = Number(fares.ownerNetAmount ?? Math.max(0, ticketAmount - fee));
+        const split = computeBookingRevenueSplit(
+          Number(b.total_amount || 0),
+          (b.fares || {}) as unknown as BookingFares
+        );
         const seatsLen = Array.isArray(b.seats) ? b.seats.length : 0;
 
         confirmedBookings += 1;
-        grossTicketRevenue += Number(b.total_amount || 0);
-        ownerNetRevenue += net;
-        platformFees += fee;
+        grossTicketRevenue += split.grossAmount;
+        ownerNetRevenue += split.ownerNetAmount;
+        platformFees += split.platformCommission;
         if (b.boarded || b.status === 'boarded') {
           boardedPassengers += seatsLen || 1;
         }
@@ -75,31 +101,68 @@ export async function GET(req: Request) {
             bookingsCount: 0,
             boardedCount: 0,
             grossRevenue: 0,
+            platformCommission: 0,
             ownerNetRevenue: 0
           };
         }
         tripStats[b.trip_id].bookingsCount += 1;
         tripStats[b.trip_id].bookedSeatsCount += seatsLen;
-        tripStats[b.trip_id].grossRevenue += Number(b.total_amount || 0);
-        tripStats[b.trip_id].ownerNetRevenue += net;
+        tripStats[b.trip_id].grossRevenue += split.grossAmount;
+        tripStats[b.trip_id].platformCommission += split.platformCommission;
+        tripStats[b.trip_id].ownerNetRevenue += split.ownerNetAmount;
         if (b.boarded || b.status === 'boarded') {
           tripStats[b.trip_id].boardedCount += seatsLen || 1;
         }
       }
     }
 
-    const recentBookings = (bookings || []).slice(0, 20).map((b) => ({
-      id: b.id,
-      bookingReference: b.booking_reference,
-      tripId: b.trip_id,
-      passengerName: b.passenger_name,
-      passengerPhone: b.passenger_phone,
-      seats: b.seats || [],
-      totalAmount: Number(b.total_amount || 0),
-      status: b.status,
-      boarded: Boolean(b.boarded),
-      createdAt: b.created_at
-    }));
+    const tripBreakdown = Object.entries(tripStats)
+      .map(([tripId, stats]) => {
+        const meta = tripMetaMap.get(tripId);
+        return {
+          tripId,
+          routeLabel: meta?.routeLabel || tripId,
+          departureDate: meta?.departureDate || '',
+          departureTime: meta?.departureTime || '',
+          status: meta?.status || 'scheduled',
+          ...stats
+        };
+      })
+      .sort((a, b) => (b.departureDate || '').localeCompare(a.departureDate || ''));
+
+    const recentBookings = (bookings || []).slice(0, 50).map((b) => {
+      const split = computeBookingRevenueSplit(
+        Number(b.total_amount || 0),
+        (b.fares || {}) as unknown as BookingFares
+      );
+      const snap = (b.trip_snapshot || {}) as {
+        departureDate?: string;
+        routeSnapshot?: { startCity?: string; endCity?: string };
+      };
+      const fallbackMeta = tripMetaMap.get(b.trip_id);
+      const routeLabel =
+        snap.routeSnapshot?.startCity && snap.routeSnapshot?.endCity
+          ? `${snap.routeSnapshot.startCity} → ${snap.routeSnapshot.endCity}`
+          : fallbackMeta?.routeLabel || b.trip_id;
+
+      return {
+        id: b.id,
+        bookingReference: b.booking_reference,
+        tripId: b.trip_id,
+        routeLabel,
+        departureDate: snap.departureDate || fallbackMeta?.departureDate || '',
+        passengerName: b.passenger_name,
+        passengerPhone: b.passenger_phone,
+        seats: b.seats || [],
+        totalAmount: split.grossAmount,
+        ownerNetAmount: split.ownerNetAmount,
+        platformCommission: split.platformCommission,
+        paymentId: b.payment_id || null,
+        status: b.status,
+        boarded: Boolean(b.boarded),
+        createdAt: b.created_at
+      };
+    });
 
     return NextResponse.json(
       {
@@ -122,11 +185,18 @@ export async function GET(req: Request) {
           totalContacts: (contacts || []).filter((c) => c.active).length,
           confirmedBookings,
           boardedPassengers,
+          pendingBookings,
+          pendingGrossAmount,
+          cancelledBookings,
+          disputedBookings,
           grossTicketRevenue,
           ownerNetRevenue,
-          platformFees
+          platformFees,
+          ownerShareRate: OWNER_SHARE_RATE,
+          commissionRate: PLATFORM_COMMISSION_RATE
         },
         tripStats,
+        tripBreakdown,
         recentBookings
       },
       { headers: { 'Cache-Control': 'private, no-store' } }

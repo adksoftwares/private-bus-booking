@@ -4,7 +4,7 @@ import { ReactNode } from 'react';
 import { Link, usePathname } from '@/i18n/routing';
 import Header from '@/components/shared/Header';
 import Footer from '@/components/shared/Footer';
-import { Bus, Calendar, Users, Radio, QrCode, Plus } from 'lucide-react';
+import { Bus, Calendar, Users, Radio, QrCode, Plus, Banknote } from 'lucide-react';
 
 interface OwnerShellProps {
   children: ReactNode;
@@ -16,6 +16,7 @@ interface OwnerShellProps {
 const OWNER_NAV_ITEMS = [
   { href: '/owner/buses', label: 'Fleet & Overview', icon: Bus, matchPrefix: '/owner/buses' },
   { href: '/owner/trips', label: 'Trips & Manifests', icon: Calendar, matchPrefix: '/owner/trips' },
+  { href: '/owner/payments', label: 'Payments & Earnings', icon: Banknote, matchPrefix: '/owner/payments' },
   { href: '/owner/contacts', label: 'Crew & Contacts', icon: Users, matchPrefix: '/owner/contacts' },
   { href: '/owner/tracking', label: 'Live GPS Map', icon: Radio, matchPrefix: '/owner/tracking' },
   { href: '/scan', label: 'Ticket Scanner', icon: QrCode, matchPrefix: '/scan' }

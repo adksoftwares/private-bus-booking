@@ -44,7 +44,25 @@ interface AdminOwner {
   registeredAt: string;
   busCount: number;
   tripCount: number;
+  confirmedBookingsCount: number;
+  grossRevenue: number;
   netRevenue: number;
+  platformCommission: number;
+}
+
+interface AdminTransaction {
+  id: string;
+  bookingReference: string;
+  operatorId: string;
+  operatorName: string;
+  passengerName: string;
+  routeLabel: string;
+  seatsCount: number;
+  grossAmount: number;
+  ownerNetAmount: number;
+  platformCommission: number;
+  status: string;
+  createdAt: string;
 }
 
 interface AdminRefund {
@@ -64,11 +82,12 @@ export default function AdminDashboardPage() {
   const { user, isAdmin, loading: authLoading, authFetch } = useAuth();
   const router = useRouter();
 
-  const [tab, setTab] = useState<'owners' | 'refunds'>('owners');
+  const [tab, setTab] = useState<'owners' | 'revenue' | 'refunds'>('owners');
   const [loading, setLoading] = useState(true);
   const [summary, setSummary] = useState<AdminSummary | null>(null);
   const [owners, setOwners] = useState<AdminOwner[]>([]);
   const [refunds, setRefunds] = useState<AdminRefund[]>([]);
+  const [recentTransactions, setRecentTransactions] = useState<AdminTransaction[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
@@ -82,6 +101,7 @@ export default function AdminDashboardPage() {
       setSummary(data.summary || null);
       setOwners(data.owners || []);
       setRefunds(data.refunds || []);
+      setRecentTransactions(data.recentTransactions || []);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Unable to load admin metrics';
       setNotice({ type: 'error', message: msg });
@@ -258,14 +278,14 @@ export default function AdminDashboardPage() {
 
             <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
               <div className="flex items-center justify-between text-xs font-bold text-slate-400 uppercase mb-2">
-                <span>Commission & Fees</span>
+                <span>Super Admin Earnings (5%)</span>
                 <Banknote className="w-4 h-4 text-emerald-600" />
               </div>
               <div className="text-2xl font-black text-emerald-700 tabular-nums">
                 Rs. {summary.totalPlatformRevenue.toLocaleString('en-LK')}
               </div>
               <p className="text-xs text-slate-500 mt-1">
-                Owner Net: Rs. {summary.ownerNetTotal.toLocaleString('en-LK')}
+                95% Bus Owner Share: Rs. {summary.ownerNetTotal.toLocaleString('en-LK')}
               </p>
             </div>
 
@@ -298,7 +318,7 @@ export default function AdminDashboardPage() {
         )}
 
         {/* Section Tabs */}
-        <div className="flex items-center gap-2 border-b border-slate-200 pb-3">
+        <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
           <button
             type="button"
             onClick={() => setTab('owners')}
@@ -309,6 +329,17 @@ export default function AdminDashboardPage() {
             }`}
           >
             Bus Operators ({owners.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('revenue')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer ${
+              tab === 'revenue'
+                ? 'bg-[#0f1b2d] text-white'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            Super Admin Earnings 5% ({recentTransactions.length})
           </button>
           <button
             type="button"
@@ -336,7 +367,7 @@ export default function AdminDashboardPage() {
                       <th className="px-5 py-3.5">Operator</th>
                       <th className="px-5 py-3.5">Contact & NIC</th>
                       <th className="px-5 py-3.5">Fleet / Trips</th>
-                      <th className="px-5 py-3.5">Net Earnings</th>
+                      <th className="px-5 py-3.5">Owner (95%) / Admin (5%)</th>
                       <th className="px-5 py-3.5">Status</th>
                       <th className="px-5 py-3.5 text-right">Actions</th>
                     </tr>
@@ -359,8 +390,16 @@ export default function AdminDashboardPage() {
                             {owner.busCount} buses &bull; {owner.tripCount} trips
                           </div>
                         </td>
-                        <td className="px-5 py-4 font-black text-[#0f1b2d] tabular-nums">
-                          Rs. {owner.netRevenue.toLocaleString('en-LK')}
+                        <td className="px-5 py-4 tabular-nums">
+                          <div className="font-black text-[#0f1b2d]">
+                            Rs. {owner.netRevenue.toLocaleString('en-LK')}
+                          </div>
+                          <div className="text-[11px] font-bold text-emerald-700">
+                            Admin 5%: Rs. {(owner.platformCommission || 0).toLocaleString('en-LK')}
+                          </div>
+                          <div className="text-[11px] text-slate-400">
+                            Gross: Rs. {(owner.grossRevenue || 0).toLocaleString('en-LK')}
+                          </div>
                         </td>
                         <td className="px-5 py-4">
                           <span
@@ -404,6 +443,91 @@ export default function AdminDashboardPage() {
                 </table>
               </div>
             )}
+          </div>
+        )}
+
+        {/* Super Admin 5% Commission Ledger */}
+        {tab === 'revenue' && (
+          <div className="space-y-4">
+            {summary && (
+              <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold mb-2.5">
+                  <span className="text-[#0f1b2d]">
+                    Platform Revenue Split (GMV: Rs. {summary.totalGmv.toLocaleString('en-LK')})
+                  </span>
+                  <span className="text-slate-600">
+                    <span className="text-[#0f1b2d] font-black">
+                      95% Operators: Rs. {summary.ownerNetTotal.toLocaleString('en-LK')}
+                    </span>
+                    {' • '}
+                    <span className="text-emerald-700 font-black">
+                      5% Super Admin: Rs. {summary.totalPlatformRevenue.toLocaleString('en-LK')}
+                    </span>
+                  </span>
+                </div>
+                <div className="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex">
+                  <div className="h-full bg-[#0f1b2d] w-[95%]" />
+                  <div className="h-full bg-emerald-600 w-[5%]" />
+                </div>
+              </div>
+            )}
+
+            <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
+              {recentTransactions.length === 0 ? (
+                <div className="p-12 text-center text-sm text-slate-500">
+                  No confirmed ticket commissions recorded yet.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-xs font-black uppercase text-slate-500">
+                      <tr>
+                        <th className="px-5 py-3.5">Booking Ref</th>
+                        <th className="px-5 py-3.5">Bus Operator</th>
+                        <th className="px-5 py-3.5">Passenger & Route</th>
+                        <th className="px-5 py-3.5">Gross (100%)</th>
+                        <th className="px-5 py-3.5">Owner (95%)</th>
+                        <th className="px-5 py-3.5">Super Admin (5%)</th>
+                        <th className="px-5 py-3.5">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {recentTransactions.map((tx) => (
+                        <tr key={tx.id} className="hover:bg-slate-50/70">
+                          <td className="px-5 py-4 text-xs">
+                            <div className="font-mono font-black text-[#0f1b2d]">{tx.bookingReference}</div>
+                            <div className="text-slate-400">
+                              {new Date(tx.createdAt).toLocaleDateString('en-LK')}
+                            </div>
+                          </td>
+                          <td className="px-5 py-4 font-bold text-slate-800">{tx.operatorName}</td>
+                          <td className="px-5 py-4 text-xs">
+                            <div className="font-bold text-slate-700">{tx.passengerName}</div>
+                            <div className="text-slate-500">
+                              {tx.routeLabel} ({tx.seatsCount} seats)
+                            </div>
+                          </td>
+                          <td className="px-5 py-4 font-bold text-slate-800 tabular-nums">
+                            Rs. {tx.grossAmount.toLocaleString('en-LK')}
+                          </td>
+                          <td className="px-5 py-4 font-bold text-slate-600 tabular-nums">
+                            Rs. {tx.ownerNetAmount.toLocaleString('en-LK')}
+                          </td>
+                          <td className="px-5 py-4 font-black text-emerald-700 tabular-nums">
+                            Rs. {tx.platformCommission.toLocaleString('en-LK')}
+                          </td>
+                          <td className="px-5 py-4">
+                            <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-black capitalize bg-emerald-100 text-emerald-800">
+                              {tx.status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </div>
         )}
 

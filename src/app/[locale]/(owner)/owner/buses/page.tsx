@@ -38,6 +38,7 @@ interface OwnerOverviewStats {
   boardedPassengers: number;
   grossTicketRevenue: number;
   ownerNetRevenue: number;
+  platformFees: number;
 }
 
 export default function FleetPage() {
@@ -389,15 +390,18 @@ export default function FleetPage() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <div className="bg-[#0f1b2d] text-white p-5 rounded-2xl shadow-sm">
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 flex items-center justify-between mb-1">
-              <span>Net Earnings</span>
+              <span>Net Earnings (95%)</span>
               <Banknote className="w-4 h-4 text-[#cf6030]" />
             </span>
             <div className="text-2xl font-black tabular-nums">
               Rs. {overview.ownerNetRevenue.toLocaleString('en-LK')}
             </div>
-            <span className="text-[11px] text-slate-400">
-              Gross: Rs. {overview.grossTicketRevenue.toLocaleString('en-LK')}
+            <span className="text-[11px] text-slate-400 block">
+              Gross: Rs. {overview.grossTicketRevenue.toLocaleString('en-LK')} &bull; Fee (5%): Rs. {(overview.platformFees || 0).toLocaleString('en-LK')}
             </span>
+            <Link href="/owner/payments" className="text-[11px] font-bold text-[#cf6030] hover:underline mt-1 inline-block">
+              View Payment Details &rarr;
+            </Link>
           </div>
 
           <div className="bg-white p-5 rounded-2xl border border-slate-200/90 shadow-2xs">

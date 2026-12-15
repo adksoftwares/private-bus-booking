@@ -3,6 +3,7 @@ import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { invalidateAuthUserCache, logAudit, requireAdmin } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { adminActionSchema, formatZodError } from '@/lib/validation/schemas';
+import { computeBookingRevenueSplit, OWNER_SHARE_RATE, PLATFORM_COMMISSION_RATE } from '@/lib/revenue';
 import { BookingFares } from '@/types/booking';
 
 export async function GET(req: Request) {
@@ -23,7 +24,7 @@ export async function GET(req: Request) {
       admin.from('trips').select('id, owner_id, status'),
       admin
         .from('bookings')
-        .select('id, booking_reference, owner_id, passenger_name, total_amount, fares, status, created_at')
+        .select('id, booking_reference, trip_id, owner_id, passenger_name, seats, total_amount, fares, status, trip_snapshot, created_at')
         .order('created_at', { ascending: false })
         .limit(1000),
       admin
@@ -46,27 +47,73 @@ export async function GET(req: Request) {
       tripCountByOwner.set(t.owner_id, (tripCountByOwner.get(t.owner_id) || 0) + 1);
     }
 
+    const ownerNameMap = new Map<string, string>();
+    for (const o of owners || []) {
+      ownerNameMap.set(o.id, o.name);
+    }
+
     let totalGmv = 0;
     let totalCommission = 0;
     let totalServiceFees = 0;
     let ownerNetTotal = 0;
     let confirmedBookingsCount = 0;
+    const grossByOwner = new Map<string, number>();
     const revenueByOwner = new Map<string, number>();
+    const commissionByOwner = new Map<string, number>();
+    const confirmedCountByOwner = new Map<string, number>();
+    const recentTransactions: Array<{
+      id: string;
+      bookingReference: string;
+      operatorId: string;
+      operatorName: string;
+      passengerName: string;
+      routeLabel: string;
+      seatsCount: number;
+      grossAmount: number;
+      ownerNetAmount: number;
+      platformCommission: number;
+      status: string;
+      createdAt: string;
+    }> = [];
 
     for (const bk of bookings || []) {
       if (bk.status === 'confirmed' || bk.status === 'boarded') {
         confirmedBookingsCount += 1;
-        const amount = Number(bk.total_amount || 0);
         const fares = (bk.fares || {}) as unknown as BookingFares;
         const serviceFee = Number(fares.serviceFee || 0);
-        const commission = Number(fares.platformCommission || 0);
-        const net = Number(fares.ownerNetAmount ?? Math.max(0, amount - serviceFee - commission));
+        const split = computeBookingRevenueSplit(Number(bk.total_amount || 0), fares);
 
-        totalGmv += amount;
+        totalGmv += split.grossAmount;
         totalServiceFees += serviceFee;
-        totalCommission += commission;
-        ownerNetTotal += net;
-        revenueByOwner.set(bk.owner_id, (revenueByOwner.get(bk.owner_id) || 0) + net);
+        totalCommission += Math.max(0, split.platformCommission - serviceFee);
+        ownerNetTotal += split.ownerNetAmount;
+
+        grossByOwner.set(bk.owner_id, (grossByOwner.get(bk.owner_id) || 0) + split.grossAmount);
+        revenueByOwner.set(bk.owner_id, (revenueByOwner.get(bk.owner_id) || 0) + split.ownerNetAmount);
+        commissionByOwner.set(bk.owner_id, (commissionByOwner.get(bk.owner_id) || 0) + split.platformCommission);
+        confirmedCountByOwner.set(bk.owner_id, (confirmedCountByOwner.get(bk.owner_id) || 0) + 1);
+
+        if (recentTransactions.length < 50) {
+          const snap = (bk.trip_snapshot || {}) as { routeSnapshot?: { startCity?: string; endCity?: string } };
+          const routeLabel =
+            snap.routeSnapshot?.startCity && snap.routeSnapshot?.endCity
+              ? `${snap.routeSnapshot.startCity} → ${snap.routeSnapshot.endCity}`
+              : bk.trip_id;
+          recentTransactions.push({
+            id: bk.id,
+            bookingReference: bk.booking_reference,
+            operatorId: bk.owner_id,
+            operatorName: ownerNameMap.get(bk.owner_id) || 'Bus Operator',
+            passengerName: bk.passenger_name,
+            routeLabel,
+            seatsCount: Array.isArray(bk.seats) ? bk.seats.length : 1,
+            grossAmount: split.grossAmount,
+            ownerNetAmount: split.ownerNetAmount,
+            platformCommission: split.platformCommission,
+            status: bk.status,
+            createdAt: bk.created_at
+          });
+        }
       }
     }
 
@@ -81,7 +128,10 @@ export async function GET(req: Request) {
       registeredAt: o.registered_at,
       busCount: busCountByOwner.get(o.id) || 0,
       tripCount: tripCountByOwner.get(o.id) || 0,
-      netRevenue: revenueByOwner.get(o.id) || 0
+      confirmedBookingsCount: confirmedCountByOwner.get(o.id) || 0,
+      grossRevenue: grossByOwner.get(o.id) || 0,
+      netRevenue: revenueByOwner.get(o.id) || 0,
+      platformCommission: commissionByOwner.get(o.id) || 0
     }));
 
     const bookingRefMap = new Map<string, { ref: string; passengerName: string }>();
@@ -122,6 +172,8 @@ export async function GET(req: Request) {
           totalServiceFees,
           totalCommission,
           ownerNetTotal,
+          ownerShareRate: OWNER_SHARE_RATE,
+          commissionRate: PLATFORM_COMMISSION_RATE,
           confirmedBookingsCount,
           totalOwners: formattedOwners.length,
           pendingOwnersCount: formattedOwners.filter((o) => o.status === 'pending').length,
@@ -131,7 +183,8 @@ export async function GET(req: Request) {
           pendingRefundsAmount
         },
         owners: formattedOwners,
-        refunds: formattedRefunds
+        refunds: formattedRefunds,
+        recentTransactions
       },
       { headers: { 'Cache-Control': 'private, no-store' } }
     );

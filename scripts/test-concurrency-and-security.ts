@@ -35,6 +35,7 @@ import { buildTicketTokenCookieHeader, getVerifiedTicketTokenFromRequest } from 
 import { sanitizeRedirectPath } from '../src/lib/url-safety';
 import { getClientIp } from '../src/lib/rate-limiter';
 import { buildCspHeader } from '../src/lib/csp';
+import { computeBookingRevenueSplit, OWNER_SHARE_RATE, PLATFORM_COMMISSION_RATE } from '../src/lib/revenue';
 import fs from 'fs';
 import path from 'path';
 
@@ -1692,6 +1693,27 @@ async function runTestSuite() {
 
   const createPendingSrc = fs.readFileSync(path.join(rootDir, 'src/app/api/bookings/create-pending/route.ts'), 'utf8');
   assert(createPendingSrc.includes('getOrCreateGuestSession') && createPendingSrc.includes('enforceSeatLockQuota'), 'create-pending binds guest session cookie and seat lock quotas');
+
+  // ----------------------------------------------------
+  // SUITE 29: 95% Bus Owner / 5% Super Admin Revenue Split
+  // ----------------------------------------------------
+  console.log('\n--- Suite 29: 95% Bus Owner / 5% Super Admin Revenue Split ---');
+  assert(OWNER_SHARE_RATE === 0.95 && PLATFORM_COMMISSION_RATE === 0.05, 'Revenue split rates configured to 95% / 5%');
+
+  const split2000 = computeBookingRevenueSplit(2000, null);
+  assert(
+    split2000.grossAmount === 2000 && split2000.ownerNetAmount === 1900 && split2000.platformCommission === 100,
+    'Computes 95% Owner (1900) and 5% Super Admin (100) cleanly for Rs. 2000 booking'
+  );
+
+  const splitOdd = computeBookingRevenueSplit(1850, null);
+  assert(
+    splitOdd.platformCommission === 92.5 && splitOdd.ownerNetAmount === 1757.5,
+    'Rounds odd fare 95/5 split accurately to 2 decimals'
+  );
+
+  const splitSql = fs.readFileSync(path.join(rootDir, 'supabase/migrations/20261215_revenue_split_95_5.sql'), 'utf8');
+  assert(splitSql.includes('v_ticket_amount * 0.05') && splitSql.includes('v_gateway_fee := 0.00'), 'SQL migration enforces 5% platform fee with 0 extra gateway fee');
 
   // ----------------------------------------------------
   // TEST SUMMARY

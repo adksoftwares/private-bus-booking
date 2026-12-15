@@ -13,6 +13,10 @@ export const MAX_SEATS_PER_BOOKING = 6;
 // Standard Currency for Sri Lankan Bus Operations
 export const DEFAULT_CURRENCY = 'LKR';
 
+// Revenue Split (95% Bus Owner / 5% Super Admin)
+export const OWNER_SHARE_RATE = 0.95;
+export const PLATFORM_COMMISSION_RATE = 0.05;
+
 // PayHere Status Codes
 export const PAYHERE_STATUS = {
   SUCCESS: '2',

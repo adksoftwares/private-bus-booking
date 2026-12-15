@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useAuth } from '@/hooks/useAuth';
+import { useLocale } from 'next-intl';
 import { useRouter } from '@/i18n/routing';
 import Header from '@/components/shared/Header';
 import Footer from '@/components/shared/Footer';
@@ -15,7 +16,10 @@ import {
   AlertCircle,
   Ban,
   Banknote,
-  Clock
+  Clock,
+  Link2,
+  Copy,
+  Trash2
 } from 'lucide-react';
 
 interface AdminSummary {
@@ -89,22 +93,44 @@ interface AdminRefund {
   createdAt: string;
 }
 
+interface AdminOwnerInvite {
+  id: string;
+  operatorName: string;
+  invitedEmail: string;
+  status: 'active' | 'claimed' | 'revoked' | 'expired';
+  claimedBy: string | null;
+  claimedAt: string | null;
+  expiresAt: string;
+  createdAt: string;
+}
+
 export default function AdminDashboardPage() {
   const { user, isAdmin, loading: authLoading, authFetch } = useAuth();
+  const locale = useLocale();
   const router = useRouter();
 
-  const [tab, setTab] = useState<'owners' | 'revenue' | 'refunds'>('owners');
+  const [tab, setTab] = useState<'owners' | 'revenue' | 'invites' | 'refunds'>('owners');
   const [loading, setLoading] = useState(true);
   const [summary, setSummary] = useState<AdminSummary | null>(null);
   const [owners, setOwners] = useState<AdminOwner[]>([]);
   const [refunds, setRefunds] = useState<AdminRefund[]>([]);
   const [recentTransactions, setRecentTransactions] = useState<AdminTransaction[]>([]);
+  const [ownerInvites, setOwnerInvites] = useState<AdminOwnerInvite[]>([]);
+  const [inviteOperatorName, setInviteOperatorName] = useState('');
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviteDays, setInviteDays] = useState(7);
+  const [creatingInvite, setCreatingInvite] = useState(false);
+  const [generatedLink, setGeneratedLink] = useState('');
+  const [copiedLink, setCopiedLink] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
 
   const loadOverview = useCallback(async () => {
     try {
-      const res = await authFetch('/api/admin/overview');
+      const [res, invRes] = await Promise.all([
+        authFetch('/api/admin/overview'),
+        authFetch('/api/admin/owner-invites')
+      ]);
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || 'Failed to load platform overview');
@@ -113,6 +139,11 @@ export default function AdminDashboardPage() {
       setOwners(data.owners || []);
       setRefunds(data.refunds || []);
       setRecentTransactions(data.recentTransactions || []);
+
+      if (invRes.ok) {
+        const invData = await invRes.json();
+        setOwnerInvites(invData.invites || []);
+      }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Unable to load admin metrics';
       setNotice({ type: 'error', message: msg });
@@ -187,6 +218,63 @@ export default function AdminDashboardPage() {
       setNotice({
         type: 'error',
         message: err instanceof Error ? err.message : 'Failed to update direct settlement status'
+      });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleCreateOwnerInvite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreatingInvite(true);
+    setNotice(null);
+    setGeneratedLink('');
+    try {
+      const res = await authFetch('/api/admin/owner-invites', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          operatorName: inviteOperatorName.trim(),
+          invitedEmail: inviteEmail.trim(),
+          expiresInDays: inviteDays
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to create onboarding invite link');
+
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const fullLink = `${origin}/${locale}${data.invitePath}`;
+      setGeneratedLink(fullLink);
+      setCopiedLink(false);
+      setInviteOperatorName('');
+      setInviteEmail('');
+      setNotice({ type: 'success', message: 'Private single-use Bus Operator invite link generated.' });
+      void loadOverview();
+    } catch (err: unknown) {
+      setNotice({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to create invite link'
+      });
+    } finally {
+      setCreatingInvite(false);
+    }
+  };
+
+  const handleRevokeOwnerInvite = async (inviteId: string) => {
+    setBusyId(inviteId);
+    setNotice(null);
+    try {
+      const res = await authFetch(`/api/admin/owner-invites?id=${encodeURIComponent(inviteId)}`, {
+        method: 'DELETE'
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to revoke invite link');
+      setNotice({ type: 'success', message: 'Operator invite link revoked.' });
+      void loadOverview();
+    } catch (err: unknown) {
+      setNotice({
+        type: 'error',
+        message: err instanceof Error ? err.message : 'Failed to revoke invite link'
       });
     } finally {
       setBusyId(null);
@@ -386,6 +474,18 @@ export default function AdminDashboardPage() {
             }`}
           >
             Super Admin Earnings 5% ({recentTransactions.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setTab('invites')}
+            className={`px-4 py-2 rounded-xl text-xs sm:text-sm font-black transition cursor-pointer inline-flex items-center gap-1.5 ${
+              tab === 'invites'
+                ? 'bg-[#0f1b2d] text-white'
+                : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-50'
+            }`}
+          >
+            <Link2 className="w-3.5 h-3.5 text-[#cf6030]" />
+            <span>Owner Invite Links ({ownerInvites.filter((i) => i.status === 'active').length})</span>
           </button>
           <button
             type="button"
@@ -642,6 +742,164 @@ export default function AdminDashboardPage() {
                             <span className="inline-flex px-2.5 py-1 rounded-full text-xs font-black capitalize bg-emerald-100 text-emerald-800">
                               {tx.status}
                             </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Private Owner Invite Links Tab */}
+        {tab === 'invites' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <form
+              onSubmit={handleCreateOwnerInvite}
+              className="lg:col-span-5 bg-white rounded-3xl border border-slate-200 p-6 shadow-xs space-y-4 h-fit"
+            >
+              <div className="flex items-center gap-2.5 pb-3 border-b border-slate-100">
+                <div className="w-9 h-9 rounded-xl bg-orange-50 text-[#cf6030] flex items-center justify-center">
+                  <Link2 className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-base font-black text-[#0f1b2d]">
+                    Generate Private Owner Invite Link
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Public registration is closed. Only operators with this single-use link can onboard.
+                  </p>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                  Operator / Company Name (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={inviteOperatorName}
+                  onChange={(e) => setInviteOperatorName(e.target.value)}
+                  placeholder="e.g. Kandy Super Line"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-[#cf6030]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                  Lock to Email (Optional)
+                </label>
+                <input
+                  type="email"
+                  value={inviteEmail}
+                  onChange={(e) => setInviteEmail(e.target.value)}
+                  placeholder="operator@company.lk"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-[#cf6030]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-500 mb-1">
+                  Expires After (Days)
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  max={30}
+                  value={inviteDays}
+                  onChange={(e) => setInviteDays(Number(e.target.value || 7))}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm outline-none focus:border-[#cf6030]"
+                />
+              </div>
+
+              <button
+                type="submit"
+                disabled={creatingInvite}
+                className="w-full py-3 rounded-xl bg-[#cf6030] hover:bg-[#ad4825] text-white font-black text-sm cursor-pointer disabled:opacity-50"
+              >
+                {creatingInvite ? 'Generating Private Link...' : 'Create Private Onboarding Link'}
+              </button>
+
+              {generatedLink && (
+                <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-2">
+                  <div className="text-xs font-black text-emerald-900">
+                    Share This Private Link With the Bus Owner (Shown Once):
+                  </div>
+                  <div className="p-2.5 rounded-xl bg-white border border-emerald-200 text-xs font-mono break-all text-slate-800 select-all">
+                    {generatedLink}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(generatedLink);
+                      setCopiedLink(true);
+                    }}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    <span>{copiedLink ? 'Copied!' : 'Copy Private Link'}</span>
+                  </button>
+                </div>
+              )}
+            </form>
+
+            <div className="lg:col-span-7 bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
+              {ownerInvites.length === 0 ? (
+                <div className="p-12 text-center text-sm text-slate-500">
+                  No private operator invites generated yet.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-xs font-black uppercase text-slate-500">
+                      <tr>
+                        <th className="px-5 py-3.5">Operator / Email</th>
+                        <th className="px-5 py-3.5">Status</th>
+                        <th className="px-5 py-3.5">Expires</th>
+                        <th className="px-5 py-3.5 text-right">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {ownerInvites.map((inv) => (
+                        <tr key={inv.id} className="hover:bg-slate-50/70">
+                          <td className="px-5 py-4 text-xs">
+                            <div className="font-black text-[#0f1b2d]">
+                              {inv.operatorName || 'Open Operator Invite'}
+                            </div>
+                            <div className="text-slate-500">{inv.invitedEmail || 'Any verified email'}</div>
+                          </td>
+                          <td className="px-5 py-4">
+                            <span
+                              className={`inline-flex px-2.5 py-1 rounded-full text-xs font-black capitalize ${
+                                inv.status === 'active'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : inv.status === 'claimed'
+                                  ? 'bg-sky-100 text-sky-800'
+                                  : 'bg-slate-100 text-slate-600'
+                              }`}
+                            >
+                              {inv.status}
+                            </span>
+                          </td>
+                          <td className="px-5 py-4 text-xs text-slate-500">
+                            {new Date(inv.expiresAt).toLocaleDateString('en-LK')}
+                          </td>
+                          <td className="px-5 py-4 text-right">
+                            {inv.status === 'active' ? (
+                              <button
+                                type="button"
+                                disabled={busyId === inv.id}
+                                onClick={() => void handleRevokeOwnerInvite(inv.id)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 text-xs font-bold cursor-pointer disabled:opacity-50"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>Revoke</span>
+                              </button>
+                            ) : (
+                              <span className="text-xs text-slate-400">—</span>
+                            )}
                           </td>
                         </tr>
                       ))}

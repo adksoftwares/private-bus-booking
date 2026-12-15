@@ -118,6 +118,7 @@ export const updateProfileSchema = z.object({
 });
 
 export const ownerRegisterSchema = z.object({
+  inviteToken: z.string().trim().min(16, 'Valid Super Admin invitation token is required').optional(),
   name: z.string().trim().min(2, 'Full or company name must be at least 2 characters').max(100),
   phone: z
     .string()
@@ -199,6 +200,17 @@ export const ownerSettlementSchema = z.object({
   payhereMerchantId: z.string().trim().max(40).optional().default(''),
   payhereMerchantSecret: z.string().trim().max(128).optional().default(''),
   payhereSandbox: z.boolean().optional().default(false)
+});
+
+export const createOwnerInviteSchema = z.object({
+  operatorName: z.string().trim().max(120).optional().default(''),
+  invitedEmail: z
+    .string()
+    .trim()
+    .email('Valid email address is required')
+    .optional()
+    .or(z.literal('')),
+  expiresInDays: z.coerce.number().int().min(1).max(30).optional().default(7)
 });
 
 export function formatZodError(error: z.ZodError): string {

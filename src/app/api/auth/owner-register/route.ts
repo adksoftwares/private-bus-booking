@@ -1,9 +1,57 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
 import { getSupabaseAdminClient } from '@/lib/supabase/admin';
 import { requireAuth, invalidateAuthUserCache } from '@/lib/auth-server';
 import { enforceSharedRateLimit } from '@/lib/rate-limiter';
 import { ownerRegisterSchema, formatZodError } from '@/lib/validation/schemas';
 import { Json } from '@/types/database';
+
+export async function GET(req: Request) {
+  try {
+    await enforceSharedRateLimit(req, 'owner_invite_check', 20, 60);
+    const { searchParams } = new URL(req.url);
+    const inviteToken = searchParams.get('invite')?.trim() || '';
+
+    if (!inviteToken || inviteToken.length < 16) {
+      return NextResponse.json(
+        { valid: false, error: 'A valid Super Admin invitation link is required.' },
+        { status: 403, headers: { 'Cache-Control': 'private, no-store' } }
+      );
+    }
+
+    const tokenHash = crypto.createHash('sha256').update(inviteToken).digest('hex');
+    const supabase = getSupabaseAdminClient();
+
+    const { data: invite } = await supabase
+      .from('owner_invites')
+      .select('id, operator_name, invited_email, status, expires_at')
+      .eq('token_hash', tokenHash)
+      .maybeSingle();
+
+    if (!invite || invite.status !== 'active' || new Date(invite.expires_at).getTime() <= Date.now()) {
+      return NextResponse.json(
+        { valid: false, error: 'This operator invitation link is invalid, expired, or has already been used.' },
+        { status: 403, headers: { 'Cache-Control': 'private, no-store' } }
+      );
+    }
+
+    return NextResponse.json(
+      {
+        valid: true,
+        operatorName: invite.operator_name || '',
+        invitedEmail: invite.invited_email || '',
+        expiresAt: invite.expires_at
+      },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
+  } catch (err: unknown) {
+    const errorObj = err as { statusCode?: number; message?: string };
+    return NextResponse.json(
+      { valid: false, error: errorObj.message || 'Unable to verify invitation' },
+      { status: errorObj.statusCode || 500 }
+    );
+  }
+}
 
 export async function POST(req: Request) {
   try {
@@ -22,7 +70,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: formatZodError(parseResult.error) }, { status: 400 });
     }
 
-    const { name, phone, nic, address } = parseResult.data;
+    const { inviteToken, name, phone, nic, address } = parseResult.data;
     const supabase = getSupabaseAdminClient();
 
     // Check existing operator registration state
@@ -39,8 +87,70 @@ export async function POST(req: Request) {
       );
     }
 
+    const canUpdateWithoutInvite = existingOwner?.status === 'active' || user.role === 'Admin';
+    let claimedInviteId: string | null = null;
+
+    if (!canUpdateWithoutInvite) {
+      if (!inviteToken) {
+        return NextResponse.json(
+          {
+            error:
+              'Public Bus Operator registration is disabled. Please request a private onboarding link from the Super Admin.'
+          },
+          { status: 403 }
+        );
+      }
+
+      const tokenHash = crypto.createHash('sha256').update(inviteToken).digest('hex');
+      const { data: invite } = await supabase
+        .from('owner_invites')
+        .select('id, invited_email, status, expires_at')
+        .eq('token_hash', tokenHash)
+        .maybeSingle();
+
+      if (!invite || invite.status !== 'active' || new Date(invite.expires_at).getTime() <= Date.now()) {
+        return NextResponse.json(
+          { error: 'This operator invitation link is invalid, expired, or already used.' },
+          { status: 403 }
+        );
+      }
+
+      if (
+        invite.invited_email &&
+        (user.email || '').toLowerCase() !== invite.invited_email.toLowerCase()
+      ) {
+        return NextResponse.json(
+          {
+            error: `This invitation is restricted to ${invite.invited_email}. Sign in with that email to complete onboarding.`
+          },
+          { status: 403 }
+        );
+      }
+
+      // Atomically mark single-use invite as claimed before registering operator
+      const { data: claimedRow, error: claimErr } = await supabase
+        .from('owner_invites')
+        .update({
+          status: 'claimed',
+          claimed_by: user.uid,
+          claimed_at: new Date().toISOString()
+        })
+        .eq('id', invite.id)
+        .eq('status', 'active')
+        .select('id')
+        .maybeSingle();
+
+      if (claimErr || !claimedRow) {
+        return NextResponse.json(
+          { error: 'This invitation link has already been claimed.' },
+          { status: 409 }
+        );
+      }
+      claimedInviteId = claimedRow.id;
+    }
+
     // Preserve 'active' if already Admin-approved; otherwise require Admin approval ('pending')
-    const nextOwnerStatus = existingOwner?.status === 'active' || user.role === 'Admin' ? 'active' : 'pending';
+    const nextOwnerStatus = canUpdateWithoutInvite ? 'active' : 'pending';
 
     const { error: ownerError } = await supabase
       .from('owners')
@@ -97,7 +207,8 @@ export async function POST(req: Request) {
           metadata: {
             name: name.trim(),
             nic: nic.trim().toUpperCase(),
-            status: nextOwnerStatus
+            status: nextOwnerStatus,
+            inviteId: claimedInviteId
           } as unknown as Json,
           created_at: new Date().toISOString()
         }

@@ -109,13 +109,15 @@ export default function HomePage() {
                 Operator Studio
               </div>
               <h2 className="text-2xl sm:text-3xl font-black tracking-tight">{tHero('partnerTitle')}</h2>
-              <p className="text-sm text-slate-300 leading-relaxed">{tHero('partnerDesc')}</p>
+              <p className="text-sm text-slate-300 leading-relaxed">
+                Bus operator accounts are onboarded by private invitation from the LankaBus Super Admin. Already an approved operator? Sign in to manage your fleet, trips, and Direct Bank Settlement.
+              </p>
             </div>
             <Link
-              href="/register?role=owner"
+              href="/login?redirect=/owner/buses"
               className="px-6 py-3.5 rounded-xl bg-[#cf6030] hover:bg-[#ad4825] text-white text-sm font-black inline-flex items-center gap-2 shrink-0 shadow-lg shadow-[#cf6030]/25 transition-colors"
             >
-              <span>{tHero('partnerBtn')}</span>
+              <span>Operator Sign In</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </section>

@@ -59,11 +59,6 @@ export default function Footer() {
             <h4 className="text-xs font-black uppercase tracking-wider text-white">Operators & Crew</h4>
             <ul className="space-y-2.5 text-sm">
               <li>
-                <Link href="/register?role=owner" className="text-slate-400 hover:text-white transition-colors">
-                  Partner Your Bus Fleet
-                </Link>
-              </li>
-              <li>
                 <Link href="/owner/buses" className="text-slate-400 hover:text-white transition-colors">
                   {t('operatorStudio')}
                 </Link>

@@ -15,6 +15,7 @@ export async function GET() {
     'Allow: /si/search',
     'Disallow: /api/',
     'Disallow: /*/admin',
+    'Disallow: /*/owner-onboarding',
     'Disallow: /*/owner/',
     'Disallow: /*/driver/',
     'Disallow: /*/scan',

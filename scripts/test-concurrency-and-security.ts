@@ -28,7 +28,8 @@ import {
   createBusSchema,
   updateBusSchema,
   updateProfileSchema,
-  ownerRegisterSchema
+  ownerRegisterSchema,
+  createOwnerInviteSchema
 } from '../src/lib/validation/schemas';
 import { getOrCreateGuestSession, getVerifiedGuestSessionId, GUEST_SESSION_COOKIE } from '../src/lib/guest-session';
 import { buildTicketTokenCookieHeader, getVerifiedTicketTokenFromRequest } from '../src/lib/ticket-cookie';
@@ -1746,6 +1747,41 @@ async function runTestSuite() {
       settlementMigrationSql.includes('ENABLE ROW LEVEL SECURITY'),
     '20261215_direct_bank_settlement.sql enables RLS and locks down public.owners privileges'
   );
+
+  // ----------------------------------------------------
+  // SUITE 31: Invite-Only Bus Owner Onboarding & Public CTA Removal
+  // ----------------------------------------------------
+  console.log('\n--- Suite 31: Invite-Only Bus Owner Onboarding ---');
+
+  assert(createOwnerInviteSchema.safeParse({ operatorName: 'Lanka Express', expiresInDays: 7 }).success, 'Accepts valid Super Admin owner invite payload');
+  assert(!createOwnerInviteSchema.safeParse({ invitedEmail: 'not-an-email' }).success, 'Rejects invalid invitedEmail on owner invite');
+  assert(ownerRegisterSchema.safeParse({ name: 'Test Travels', phone: '0771234567', nic: '199512345678', address: 'Colombo', inviteToken: 'owninv_' + 'a'.repeat(48) }).success, 'Accepts ownerRegisterSchema with inviteToken');
+
+  const ownerRegRouteSrc = fs.readFileSync(path.join(rootDir, 'src/app/api/auth/owner-register/route.ts'), 'utf8');
+  assert(
+    ownerRegRouteSrc.includes("createHash('sha256')") &&
+      ownerRegRouteSrc.includes('from(\'owner_invites\')') &&
+      ownerRegRouteSrc.includes("status: 403"),
+    'POST /api/auth/owner-register hashes inviteToken with SHA-256 and blocks uninvited non-owners (403)'
+  );
+
+  const ownerInvitesRouteSrc = fs.readFileSync(path.join(rootDir, 'src/app/api/admin/owner-invites/route.ts'), 'utf8');
+  assert(
+    ownerInvitesRouteSrc.includes('requireAdmin') &&
+      ownerInvitesRouteSrc.includes("token_hash: tokenHash") &&
+      !ownerInvitesRouteSrc.includes('token_hash,') &&
+      ownerInvitesRouteSrc.includes('owninv_'),
+    'Admin owner-invites route requires Admin role, stores SHA-256 token_hash only, and never exposes token_hash in GET'
+  );
+
+  const homeSrc = fs.readFileSync(path.join(rootDir, 'src/app/[locale]/page.tsx'), 'utf8');
+  const footerSrc = fs.readFileSync(path.join(rootDir, 'src/components/shared/Footer.tsx'), 'utf8');
+  const busesPageSrc = fs.readFileSync(path.join(rootDir, 'src/app/[locale]/(owner)/owner/buses/page.tsx'), 'utf8');
+  const robotsSrc = fs.readFileSync(path.join(rootDir, 'src/app/robots.txt/route.ts'), 'utf8');
+  assert(!homeSrc.includes('/register?role=owner'), 'Home page contains no public /register?role=owner CTA');
+  assert(!footerSrc.includes('/register?role=owner'), 'Footer contains no public /register?role=owner CTA');
+  assert(!busesPageSrc.includes('/api/auth/owner-register') && !busesPageSrc.includes('Register as Bus Owner'), 'Owner buses page contains no public self-registration modal or endpoint call');
+  assert(robotsSrc.includes('Disallow: /*/owner-onboarding'), 'robots.txt disallows crawling private owner-onboarding route');
 
   // ----------------------------------------------------
   // TEST SUMMARY

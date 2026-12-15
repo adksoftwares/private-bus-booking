@@ -767,6 +767,45 @@ export interface Database {
         };
         Relationships: [];
       };
+      owner_invites: {
+        Row: {
+          id: string;
+          token_hash: string;
+          operator_name: string | null;
+          invited_email: string | null;
+          created_by: string;
+          status: string;
+          claimed_by: string | null;
+          claimed_at: string | null;
+          expires_at: string;
+          created_at: string;
+        };
+        Insert: {
+          id?: string;
+          token_hash: string;
+          operator_name?: string | null;
+          invited_email?: string | null;
+          created_by: string;
+          status?: string;
+          claimed_by?: string | null;
+          claimed_at?: string | null;
+          expires_at: string;
+          created_at?: string;
+        };
+        Update: {
+          id?: string;
+          token_hash?: string;
+          operator_name?: string | null;
+          invited_email?: string | null;
+          created_by?: string;
+          status?: string;
+          claimed_by?: string | null;
+          claimed_at?: string | null;
+          expires_at?: string;
+          created_at?: string;
+        };
+        Relationships: [];
+      };
     };
     Views: Record<string, never>;
     Functions: {
